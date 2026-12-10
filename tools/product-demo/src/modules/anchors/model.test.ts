@@ -7,7 +7,13 @@ import {
   customerAction,
   trainingChecks,
 } from "./model";
-import { libraryGroup, makeClip, splitJobs, validLimits } from "./rules";
+import {
+  libraryGroup,
+  makeClip,
+  nextPendingClip,
+  splitJobs,
+  validLimits,
+} from "./rules";
 import { library, reviewQueue, preflight } from "./access";
 
 const org = "C-001",
@@ -16,6 +22,44 @@ const org = "C-001",
 const credits = (s: ReturnType<typeof seedAccess>) =>
   balance(s, org, "cloned_anchor_slots");
 describe("clone review and accounting", () => {
+  it("advances inside the open review queue and revisits skipped pending clips", () => {
+    const rows = [
+      { id: "first", review: "pending" },
+      { id: "second", review: "pending" },
+      { id: "third", review: "rejected" },
+      { id: "last", review: "pending" },
+    ] as const;
+    expect(nextPendingClip(rows, "second")).toBe("last");
+    expect(nextPendingClip(rows, "last")).toBe("first");
+    expect(nextPendingClip(rows.slice(1, 3), "second")).toBeUndefined();
+    expect(nextPendingClip(rows, "missing")).toBeUndefined();
+  });
+  it("requires a customer-visible reason and never overwrites a clip reviewed in another tab", () => {
+    const s = seedAccess();
+    const a = s.anchors.clones.find((item) => item.id === "CA-003")!;
+    const b = a.batches[0]!;
+    const clip = a.clips.find((item) => item.id === b.clips[0])!;
+    const reject = (reason: string) =>
+      adminAction(s, admin, a.id, b.id, {
+        op: "review",
+        ids: [clip.id],
+        approve: false,
+        reason,
+      });
+    expect(reject("   ")).toBe("reasonRequired");
+    expect(reject("x".repeat(501))).toBe("reasonRequired");
+    expect(clip.review).toBe("pending");
+    expect(reject("x".repeat(500))).toBeNull();
+    expect(
+      adminAction(s, admin, a.id, b.id, {
+        op: "review",
+        ids: [clip.id],
+        approve: true,
+      }),
+    ).toBeTruthy();
+    expect(clip.reason).toBe("x".repeat(500));
+    expect(b.status).toBe("pending_review");
+  });
   it.each([false, true])(
     "retains approvals and charges the next initial submission exactly once (replacement %s)",
     (replace) => {

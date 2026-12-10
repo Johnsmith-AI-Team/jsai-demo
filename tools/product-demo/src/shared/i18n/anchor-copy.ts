@@ -262,6 +262,13 @@ none|无|None|なし
 review|审片|Review clips|クリップ審査
 approve|通过|Approve|承認
 reject|驳回|Reject|差し戻し
+reviewPosition|片段 {n} / {total}|Clip {n} of {total}|クリップ {n} / {total}
+previousClip|上一条|Previous clip|前のクリップ
+playNextClip|播放下一条|Play next clip|次のクリップを再生
+continuousPlayback|连续播放|Play continuously|連続再生
+approveNextClip|通过并进入下一条|Approve and review next|承認して次を審査
+approveLastClip|通过并完成|Approve and finish|承認して終了
+reasonForCustomer|请填写客户可见的驳回原因（1–500 字）。|Enter a reason the customer can see (1–500 characters).|お客様に表示する差し戻し理由を1〜500文字で入力してください。
 blurReason|画面模糊，请重新拍摄|Image is blurry. Please reshoot.|映像が不鮮明です。再撮影してください
 return|完成审核并退回修改|Finish review and return|審査完了・修正を依頼
 trainNow|提交商汤训练|Submit to SenseTime|SenseTime 学習に提出

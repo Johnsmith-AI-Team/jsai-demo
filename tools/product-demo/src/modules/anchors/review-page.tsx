@@ -2,7 +2,7 @@
 import { CircleAlert, Clock3, Send, Check, X, Film } from "lucide-react";
 import Link from "next/link";
 import { useLocale } from "@ai-live/i18n/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DataTable,
   Dialog,
@@ -24,7 +24,7 @@ import {
   useText,
   useWrite,
 } from "./common";
-import { FaultSelect, Player, TrainingParams, hostImage } from "./media-ui";
+import { FaultSelect, TrainingParams, hostImage } from "./media-ui";
 import { adminAction, trainingChecks, type ReviewCommand } from "./training";
 import {
   active,
@@ -33,10 +33,13 @@ import {
   effective,
   gb,
   locked,
+  nextPendingClip,
   splitJobs,
 } from "./rules";
-import type { Batch, Clip, Clone, Config, Fault } from "./types";
+import type { Batch, Clone, Config, Fault } from "./types";
 import { configVersion } from "./training";
+import { ReviewPlayer } from "./review-player";
+
 export function CloneReview() {
   const locale = useLocale();
   const { data, id, name, time, day } = useManagement(),
@@ -391,11 +394,12 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
     t = useText(),
     write = useWrite(),
     author = useAuthor();
+  const detailHeading = useRef<HTMLHeadingElement>(null);
   const [photo, showPhoto] = useState(false);
   const [selected, select] = useState<string[]>([]),
     [search, find] = useState(""),
     [filter, state] = useState(""),
-    [player, play] = useState<Clip>();
+    [player, play] = useState<{ initialId: string; ids: Set<string> }>();
   const [prompt, ask] = useState<
       "reject" | "return" | "trainNow" | "fail" | "cancel"
     >(),
@@ -461,7 +465,9 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
           <small>
             {name(a.org)} · {a.id}
           </small>
-          <h2>{a.name}</h2>
+          <h2 ref={detailHeading} tabIndex={-1}>
+            {a.name}
+          </h2>
         </div>
         <State value={b?.status ?? cloneStatus(a)} />
       </div>
@@ -623,7 +629,12 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
                   name={c.name}
                   id={c.id}
                   poster={a.poster}
-                  open={() => play(c)}
+                  open={() =>
+                    play({
+                      initialId: c.id,
+                      ids: new Set(rows.map((row) => row.id)),
+                    })
+                  }
                 />
                 <div className="an-grow">
                   <strong>{c.name}</strong>
@@ -880,10 +891,38 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
         </Dialog>
       )}
       {player && (
-        <Player
-          clip={player}
+        <ReviewPlayer
+          initialId={player.initialId}
+          clips={clips.filter((clip) => player.ids.has(clip.id))}
+          canReview={!!allowed && b?.status === "pending_review"}
+          decide={async (clipId, reason) => {
+            let next: string | undefined;
+            const ok = await write((s) => {
+              const error = adminAction(s, id, a.id, b?.id ?? "", {
+                op: "review",
+                ids: [clipId],
+                approve: reason === undefined,
+                reason,
+              });
+              if (error) return error;
+              const live = s.anchors.clones.find((item) => item.id === a.id)!;
+              next = nextPendingClip(
+                live.clips.filter((item) => player.ids.has(item.id)),
+                clipId,
+              );
+              return null;
+            });
+            if (ok) select((ids) => ids.filter((key) => key !== clipId));
+            return { ok, next };
+          }}
           poster={a.poster}
-          close={() => play(undefined)}
+          close={() => {
+            play(undefined);
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                detailHeading.current?.focus({ preventScroll: true });
+            });
+          }}
           background={cfg.mode === "scene" ? "fixed" : "transparent"}
         />
       )}

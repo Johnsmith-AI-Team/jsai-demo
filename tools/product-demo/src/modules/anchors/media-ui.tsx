@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { Dialog } from "../admin/management-ui";
 import { timecode } from "../voices/common";
@@ -23,24 +29,57 @@ export async function readThumbnail(file: File) {
     bitmap.close();
   }
 }
-export function Player({
+type ClipMedia = { clip: Clip; poster?: string; background: string };
+export function Player({ close, ...media }: ClipMedia & { close: () => void }) {
+  return (
+    <Dialog title={media.clip.name} close={close}>
+      <ClipPlayback {...media} />
+    </Dialog>
+  );
+}
+
+type PlaybackOptions = {
+  autoPlay?: boolean;
+  suspended?: boolean;
+  onEnded?: () => void;
+};
+export function ClipPlayback({
+  clip,
+  background,
+  ...options
+}: ClipMedia & PlaybackOptions) {
+  const t = useText();
+  const [sound, mute] = useState(true);
+  return (
+    <div className="an-stack">
+      <ClipTimeline key={clip.id} clip={clip} {...options}>
+        <Tick label="sound" value={sound} change={mute} />
+      </ClipTimeline>
+      <small>
+        {clip.width}×{clip.height} · {t(background)} · {clip.file}
+      </small>
+    </div>
+  );
+}
+
+function ClipTimeline({
   clip,
   poster,
-  background,
-  close,
-}: {
-  clip: Clip;
-  poster?: string;
-  background: string;
-  close: () => void;
-}) {
+  autoPlay = false,
+  suspended = false,
+  onEnded,
+  children,
+}: Omit<ClipMedia, "background"> & PlaybackOptions & { children: ReactNode }) {
   const t = useText(),
-    [play, set] = useState(false),
-    [pos, seek] = useState(0),
-    [sound, mute] = useState(true);
+    [play, set] = useState(autoPlay),
+    [pos, seek] = useState(0);
   const start = clip.start ?? 0,
     duration = (clip.end ?? clip.seconds) - start,
-    playing = play && pos < duration;
+    playing = play && !suspended && pos < duration;
+  const finish = useEffectEvent(() => onEnded?.());
+  useEffect(() => {
+    if (play && !suspended && pos >= duration) finish();
+  }, [play, suspended, pos, duration]);
   useEffect(() => {
     if (!playing) return;
     const timer = setInterval(
@@ -50,50 +89,45 @@ export function Player({
     return () => clearInterval(timer);
   }, [playing, duration]);
   return (
-    <Dialog title={clip.name} close={close}>
-      <div className="an-stack">
-        <div
-          className="an-player"
-          style={{
-            backgroundImage: poster && "url(" + poster + ")",
-            backgroundPosition:
-              "50% " + (40 + (10 * (pos + start)) / clip.seconds) + "%",
-          }}
-        >
-          <span>{t("result")}</span>
-        </div>
-        <div className="an-row">
-          <Action
-            label={playing ? "pause" : "play"}
-            onClick={() => {
-              if (pos >= duration) {
-                seek(0);
-                set(true);
-              } else set(!play);
-            }}
-          />
-          <input
-            type="range"
-            aria-label={t("playPosition")}
-            aria-valuetext={timecode(pos) + " / " + timecode(duration)}
-            min={0}
-            max={duration}
-            value={pos}
-            onChange={(e) => {
-              if (pos >= duration) set(false);
-              seek(Number(e.target.value));
-            }}
-          />
-          <small>
-            {timecode(pos)} / {timecode(duration)}
-          </small>
-          <Tick label="sound" value={sound} change={mute} />
-        </div>
-        <small>
-          {clip.width}×{clip.height} · {t(background)} · {clip.file}
-        </small>
+    <>
+      <div
+        className="an-player"
+        style={{
+          backgroundImage: poster && "url(" + poster + ")",
+          backgroundPosition:
+            "50% " + (40 + (10 * (pos + start)) / clip.seconds) + "%",
+        }}
+      >
+        <span>{t("result")}</span>
       </div>
-    </Dialog>
+      <div className="an-row">
+        <Action
+          label={playing ? "pause" : "play"}
+          onClick={() => {
+            if (pos >= duration) {
+              seek(0);
+              set(true);
+            } else set(!play);
+          }}
+        />
+        <input
+          type="range"
+          aria-label={t("playPosition")}
+          aria-valuetext={timecode(pos) + " / " + timecode(duration)}
+          min={0}
+          max={duration}
+          value={pos}
+          onChange={(e) => {
+            if (pos >= duration) set(false);
+            seek(Number(e.target.value));
+          }}
+        />
+        <small>
+          {timecode(pos)} / {timecode(duration)}
+        </small>
+        {children}
+      </div>
+    </>
   );
 }
 async function probe(file: File): Promise<Clip> {

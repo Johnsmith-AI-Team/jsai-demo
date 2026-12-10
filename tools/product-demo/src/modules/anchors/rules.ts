@@ -17,6 +17,17 @@ export const defaultConfig = (): Config => ({
   asr: true,
   language: "en",
 });
+export function nextPendingClip(
+  clips: readonly Pick<Clip, "id" | "review">[],
+  currentId: string,
+) {
+  const current = clips.findIndex((clip) => clip.id === currentId);
+  if (current < 0) return;
+  for (let offset = 1; offset < clips.length; offset++) {
+    const clip = clips[(current + offset) % clips.length];
+    if (clip?.review === "pending") return clip.id;
+  }
+}
 export function validLimits(l: Limits) {
   return (
     Number.isInteger(l.upload) &&
