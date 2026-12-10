@@ -2,7 +2,7 @@ import type { AccessData } from "../../shared/scenario/admin-access-model";
 import { audit as anchorAudit } from "../anchors/events";
 import { administrator } from "../anchors/access";
 import { canManage, canReview, isAdmin, staff } from "./access";
-import { audit } from "./model";
+import { audit, normalized } from "./model";
 import { fill, startPreview } from "./previews";
 import {
   checkClip,
@@ -10,6 +10,7 @@ import {
   type Dictionary,
   type Option,
   type PublicFields,
+  type PublicTrainFields,
   type PublicVoice,
 } from "./types";
 
@@ -50,14 +51,16 @@ export function configure(
     return "invalidFields";
   if (key === "languages") {
     if (!validCode(o.code)) return "invalidCode";
+    const nonEmptySamples = o.samples
+      .map((x) => x.trim())
+      .filter(Boolean);
     if (
-      o.enabled &&
-      (o.script.trim().length < 10 ||
-        o.script.length > 300 ||
-        /\p{Cc}/u.test(o.script) ||
-        o.samples.length < 3 ||
-        o.samples.length > 5 ||
-        o.samples.some((x) => x.trim().length < 15 || x.length > 150))
+      (o.enabled &&
+        (o.script.trim().length < 10 ||
+          o.script.length > 300 ||
+          /\p{Cc}/u.test(o.script))) ||
+      nonEmptySamples.length > 5 ||
+      nonEmptySamples.some((x) => x.length > 150)
     )
       return "invalidSamples";
   }
@@ -79,14 +82,14 @@ export function configure(
 function snapshot(v: PublicVoice) {
   return [
     v.id,
-    ...Object.values(v.name),
-    ...Object.values(v.description),
+    v.name,
+    v.note,
     v.providerId,
     v.clip?.name ?? "",
     v.gender,
     v.lang,
     v.languages.join(", "),
-    v.region,
+    v.accent,
     ...v.styles,
     v.limited ? [...v.groups, ...v.customers].join(", ") : "allCustomers",
     String(v.weight),
@@ -106,71 +109,105 @@ export function providerTaken(
       data.requests.some((v) => v.providerId === key))
   );
 }
+// Stage 1: Lightweight upload-to-train submission for a new public voice (no review step).
+export function trainPublic(
+  s: AccessData,
+  id: string,
+  fields: PublicTrainFields,
+  fault = false,
+  at = Date.now(),
+) {
+  if (!canManage(s, id)) return "forbidden";
+  const data = s.voices;
+  const name = fields.name.trim();
+  if (!normalized(name) || name.length > 40) return "missingName";
+  if (
+    !["female", "male"].includes(fields.gender) ||
+    !data.languages.some((x) => x.code === fields.lang && x.enabled)
+  )
+    return "invalidFields";
+  const clipError = checkClip(fields.clip);
+  if (clipError) return clipError;
+  const next: PublicVoice = {
+    id:
+      "PV-" +
+      new Date(at).toISOString().slice(0, 7).replace("-", "") +
+      "-" +
+      String(++data.serial).padStart(3, "0"),
+    name,
+    note: "",
+    accent: "",
+    lang: fields.lang,
+    languages: [fields.lang],
+    gender: fields.gender,
+    styles: [],
+    customers: [],
+    groups: [],
+    limited: false,
+    weight: 0,
+    clip: fields.clip,
+    provider,
+    providerId: "",
+    updated: at,
+    status: "queued",
+    publish: "unpublished",
+    due: at + 1400,
+    fault,
+    previews: {},
+    hosts: 0,
+    live: 0,
+    planned: 0,
+  };
+  data.public.unshift(next);
+  audit(s, staff(s, id)!, "trainPublic", next.id, [], snapshot(next), at);
+  return null;
+}
+// Stage 2: Configure publishing metadata, applicable languages, optional accent, styles, and audience scope.
 export function savePublic(
   s: AccessData,
   id: string,
   fields: PublicFields,
-  previous?: PublicVoice,
+  previous: PublicVoice,
   failLang?: string,
   fault = false,
   at = Date.now(),
 ) {
   if (!canManage(s, id)) return "forbidden";
   const data = s.voices,
-    v = data.public.find((x) => x.id === previous?.id);
+    v = data.public.find((x) => x.id === previous.id);
   if (
-    previous &&
-    (!v ||
-      v.updated !== previous.updated ||
-      v.status !== previous.status ||
-      v.publish !== previous.publish)
+    !v ||
+    v.updated !== previous.updated ||
+    v.status !== previous.status ||
+    v.publish !== previous.publish
   )
     return "stale";
-  const {
-    name,
-    description,
-    lang,
-    gender,
-    region,
-    styles,
-    languages,
-    customers,
-    groups,
-    limited,
-    weight,
-    clip,
-  } = fields;
   const d = {
-    name,
-    description,
-    lang,
-    gender,
-    region,
-    styles,
-    languages,
-    customers,
-    groups,
-    limited,
-    weight,
-    clip,
+    name: fields.name.trim(),
+    note: fields.note.trim(),
+    lang: fields.lang,
+    gender: fields.gender,
+    accent: fields.accent,
+    styles: fields.styles,
+    languages: fields.languages,
+    customers: fields.customers,
+    groups: fields.groups,
+    limited: fields.limited,
+    weight: fields.weight,
+    clip: fields.clip,
     providerId: fields.providerId.trim(),
   };
-  const fixed = v && v.publish !== "unpublished";
+  const clipChanged = JSON.stringify(v.clip) !== JSON.stringify(d.clip);
   if (
-    v &&
-    (!!v.clip !== !!d.clip ||
-      ((fixed || v.clip) && v.lang !== d.lang) ||
-      (fixed && v.providerId !== d.providerId) ||
-      (v.clip &&
-        v.status !== "failed" &&
-        JSON.stringify(v.clip) !== JSON.stringify(d.clip)))
+    v.lang !== d.lang ||
+    v.providerId !== d.providerId ||
+    (v.status !== "failed" && clipChanged)
   )
     return "stale";
   if (
-    !d.name.en.trim() ||
-    !d.description.en.trim() ||
-    Object.values(d.name).some((n) => n.length > 60) ||
-    Object.values(d.description).some((n) => n.length > 200) ||
+    !normalized(d.name) ||
+    d.name.length > 40 ||
+    d.note.length > 200 ||
     !["female", "male"].includes(d.gender) ||
     !Number.isInteger(d.weight) ||
     d.weight < 0 ||
@@ -179,7 +216,7 @@ export function savePublic(
     [d.languages, d.styles, d.groups, d.customers].some(
       (a) => new Set(a).size !== a.length,
     ) ||
-    d.styles.length > 5
+    d.styles.length > 3
   )
     return "invalidFields";
   const valid = (key: Dictionary, code: string, existing?: string[]) =>
@@ -187,10 +224,10 @@ export function savePublic(
       (x) => x.code === code && (x.enabled || existing?.includes(code)),
     );
   if (
-    !valid("regions", d.region, v ? [v.region] : []) ||
-    !valid("languages", d.lang, v ? [v.lang] : []) ||
-    !d.languages.every((x) => valid("languages", x, v?.languages)) ||
-    !d.styles.every((x) => valid("styles", x, v?.styles))
+    (d.accent && !valid("accents", d.accent, v.accent ? [v.accent] : [])) ||
+    !valid("languages", d.lang, [v.lang]) ||
+    !d.languages.every((x) => valid("languages", x, v.languages)) ||
+    !d.styles.every((x) => valid("styles", x, v.styles))
   )
     return "invalidFields";
   if (
@@ -206,52 +243,23 @@ export function savePublic(
     d.groups = [];
     d.customers = [];
   }
-  if (d.clip) {
+  const retrain = v.status === "failed" && !!d.clip && clipChanged;
+  if (retrain) {
     const error = checkClip(d.clip);
     if (error) return error;
-    d.providerId = v?.providerId ?? "";
-  } else if (!d.providerId || d.providerId.length > 128) return "invalidFields";
-  if (providerTaken(data, d.providerId, v?.id)) return "duplicateId";
-  const before = v ? snapshot(v) : [];
-  const restart =
-    !v ||
-    v.lang !== d.lang ||
-    v.providerId !== d.providerId ||
-    v.status === "failed";
-  const next: PublicVoice = v ?? {
-    ...d,
-    id:
-      "PV-" +
-      new Date(at).toISOString().slice(0, 7).replace("-", "") +
-      "-" +
-      String(++data.serial).padStart(3, "0"),
-    provider,
-    updated: at,
-    status: "pending",
-    publish: "unpublished",
-    previews: {},
-    hosts: 0,
-    live: 0,
-    planned: 0,
-  };
-  if (v && v.providerId !== d.providerId) next.previews = {};
-  Object.assign(next, d, { updated: v ? Math.max(v.updated + 1, at) : at });
-  if (!v || restart) Object.assign(next, { failLang, fault });
-  if (restart) {
-    next.status = "pending";
-    next.error = undefined;
-    next.due = at + 1400;
-  } else if (next.status === "ready") fill(next, d.languages, at, failLang);
-  if (!v) data.public.unshift(next);
-  audit(
-    s,
-    staff(s, id)!,
-    v ? "editPublic" : d.clip ? "trainPublic" : "importPublic",
-    next.id,
-    before,
-    snapshot(next),
-    at,
-  );
+  }
+  const before = snapshot(v);
+  Object.assign(v, d, { updated: Math.max(v.updated + 1, at) });
+  if (retrain) {
+    v.status = "queued";
+    v.error = undefined;
+    v.fault = fault;
+    v.failLang = failLang;
+    v.due = at + 1400;
+  } else if (v.status === "ready") {
+    fill(v, d.languages, at, failLang);
+  }
+  audit(s, staff(s, id)!, "editPublic", v.id, before, snapshot(v), at);
   return null;
 }
 export const publishable = (v: PublicVoice) =>
@@ -293,7 +301,7 @@ export function changePublic(
       break;
     case "retryPublic":
       if (v.status !== "failed") return "stale";
-      v.status = "pending";
+      v.status = "queued";
       v.due = at + 1400;
       delete v.fault;
       delete v.error;
@@ -356,18 +364,17 @@ export function testVoice(
       return "stale";
     startPreview(v, lang, Date.now(), fault);
   }
-  audit(
-    s,
-    staff(s, id)!,
-    input ? "test" : "regenerate",
-    "org" in v ? v.org : v.id,
-    [],
-    [
-      v.id,
-      lang,
-      ...(input ? [input.text, String(input.speed), String(input.volume)] : []),
-    ],
-    Date.now(),
-  );
+  // Lightweight custom-text TTS test does not pollute admin audit logs; manual preview regeneration is audited.
+  if (!input) {
+    audit(
+      s,
+      staff(s, id)!,
+      "regenerate",
+      "org" in v ? v.org : v.id,
+      [],
+      [v.id, lang],
+      Date.now(),
+    );
+  }
   return null;
 }

@@ -15,7 +15,6 @@ export function adminRoutes(s: AccessData, id: string) {
     internal = actor?.org === platform;
   if (!actor) return [];
   return [
-    ...(internal && can(s, id, "roles") ? ["adminHome"] : []),
     ...sections
       .filter((k) => can(s, id, k))
       .map((k) => (k === "customers" ? "customerList" : k)),
@@ -24,9 +23,13 @@ export function adminRoutes(s: AccessData, id: string) {
         ? ["publicVoices", "voice-review"]
         : ["voice-review"]
       : []),
-    ...(internal && can(s,id,"anchors.view") ? ["publicAnchors"] : []),
-    ...(can(s,id,"anchors.view") || can(s,id,"anchors.review") ? ["cloneReview"] : []),
-    ...(isAdmin(s, id) ? ["voice-settings"] : []),
+    ...(internal && can(s, id, "anchors.view") ? ["publicAnchors"] : []),
+    ...(can(s, id, "anchors.view") || can(s, id, "anchors.review")
+      ? ["cloneReview"]
+      : []),
+    ...(isAdmin(s, id) || (internal && can(s, id, "system_config.view"))
+      ? ["voice-settings"]
+      : []),
     ...(internal && can(s, id, "safety.view") ? ["words", "comments", "bans"] : []),
     ...(internal && can(s, id, "templates.view") ? ["templates"] : []),
     ...Object.keys(planned).filter((k) => internal && can(s, id, planned[k]!)),

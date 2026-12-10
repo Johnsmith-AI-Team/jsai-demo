@@ -114,18 +114,18 @@ try {
   );
   await admin.goto(url("admin/publicVoices/"));
   await button(admin, "新增公共声音").click();
-  const provider = dialog.getByRole("textbox").first();
-  await provider.fill("demo_US_1");
-  await expect(button(dialog, "保存")).toBeDisabled();
-  await provider.fill("demo_review_check");
-  await dialog.getByRole("radio", { name: "上传素材训练" }).check();
+  await expect(button(dialog, "提交训练")).toBeDisabled();
+  await dialog.getByRole("textbox").first().fill("Mila");
   await button(dialog, "示例 MP4").click();
-  await dialog.getByRole("radio", { name: "录入供应商音色" }).check();
-  await expect(provider).toHaveValue("demo_review_check");
+  await expect(button(dialog, "提交训练")).toBeEnabled();
+  await button(dialog, "取消").click();
+  await button(dialog, "放弃修改").click();
+  await expect(dialog).toHaveCount(0);
+  await button(admin, "Harper").click();
   await admin.setViewportSize({ width: 320, height: 760 });
   await admin.emulateMedia({ reducedMotion: "reduce" });
   const sections = dialog.locator(".vm-section-nav button");
-  for (const index of [1, 2, 0, 3]) {
+  for (const index of [1, 2, 0, 2]) {
     await sections.nth(index).click();
     await expect(sections.nth(index)).toHaveAttribute(
       "aria-current",
@@ -152,7 +152,7 @@ try {
   await button(dialog, "取消").click();
   await button(dialog, "放弃修改").click();
   await expect(dialog).toHaveCount(0);
-  console.log("✓ 录入方式切换、供应商去重、客户组与组织可见范围合并");
+  console.log("✓ 两阶段轻表单提训、编辑分区导航、客户组与组织可见范围合并");
   await admin.goto(url("admin/voice-review/"));
   await button(admin, "午间选品").click();
   const visited = new Set([admin.url()]);

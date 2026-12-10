@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { Application, Step, Operator } from "./types";
 import { useFrame } from "../../shared/components/frame-context";
+import { DemoSelect } from "../../shared/components/demo-select";
 export function useVoiceRoute() {
   const q = useSearchParams();
   const request = q.get("request");
@@ -347,6 +348,71 @@ export function Empty({ reset }: { reset?: () => void }) {
           {t("clear")}
         </button>
       )}
+    </div>
+  );
+}
+export function Pager({
+  total,
+  page,
+  size,
+  onPage,
+  onSize,
+}: {
+  total: number;
+  page: number;
+  size: number;
+  onPage: (next: number) => void;
+  onSize: (next: number) => void;
+}) {
+  const t = useTranslations("voice");
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(Math.max(1, page), pages);
+  const start = total ? (current - 1) * size + 1 : 0;
+  const end = Math.min(total, current * size);
+  return (
+    <div className="vm-pager" role="navigation" aria-label={t("pagination")}>
+      <small role="status">
+        {total
+          ? t("pageRange", { start, end, total })
+          : t("noRows")}
+      </small>
+      <div className="vm-pager-controls">
+        <label className="vm-pager-size">
+          <span className="vm-pager-label">{t("pageSize")}</span>
+          <DemoSelect
+            className="vm-pager-select"
+            aria-label={t("pageSize")}
+            value={String(size)}
+            onChange={(e) => {
+              onSize(Number(e.target.value));
+              onPage(1);
+            }}
+          >
+            {[20, 50, 100].map((n) => (
+              <option key={n} value={String(n)}>
+                {t("perPage", { n })}
+              </option>
+            ))}
+          </DemoSelect>
+        </label>
+        <button
+          type="button"
+          className="mg-link"
+          disabled={current <= 1}
+          onClick={() => onPage(current - 1)}
+        >
+          {t("prevPage")}
+        </button>
+        <small>{t("pageIndicator", { page: current, total: pages })}</small>
+        <button
+          type="button"
+          className="mg-link"
+          disabled={current >= pages}
+          onClick={() => onPage(current + 1)}
+        >
+          {t("nextPage")}
+        </button>
+      </div>
     </div>
   );
 }

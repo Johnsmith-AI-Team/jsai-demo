@@ -18,6 +18,7 @@ export type Track = {
   src: string;
   name: string;
   lang: Lang;
+  note?: string;
   download?: string;
   original?: boolean;
   seconds?: number;
@@ -304,6 +305,11 @@ export function Transport({
         >
           <X size={17} />
         </button>
+      )}
+      {track.note && (
+        <span role="status" className="v-linear-hint vm-fallback-note">
+          {track.note}
+        </span>
       )}
       {linear && (
         <span role="status" className="v-linear-hint">

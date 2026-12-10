@@ -105,7 +105,25 @@ busy|当前状态不允许此操作|This action is unavailable in the current st
 locked|训练基线已锁定|Training baseline locked|学習基準はロックされています
 lockedMain|主视频已锁定。可更换通用片段|The main video is locked. You can change the fallback clip.|メイン動画はロック中です。共通クリップは変更できます
 protectCommon|请先更换默认通用片段|Choose another fallback clip first|先に既定の共通クリップを変更してください
-busyLip|在播或训练中的主播不能切换口型|Lip mode is locked during live shows or training|配信中・学習中は口形を変更できません
+busyLip|训练中的主播暂不能切换口型|Lip mode is locked during training|学習中は口形を変更できません
+lipNextShowHint|当前主播正在直播，本次切换口型将从下一场开播生效，不影响在播场次。|This host is currently live. The new lip mode will take effect from the next broadcast without interrupting active shows.|配信中のため、今回の口形切替は次回の配信から反映され、現在の配信には影響しません。
+nextTodo|下一条待办|Next pending item|次の審査へ
+noMoreTodo|暂无其他待办|No more pending items|他の審査待ちはありません
+stageOneHint|阶段一（新建并提训）：只需填写训练必需项；画幅与背景类型由主视频及训练参数自动派生，封面、试看与推荐标签待训练完成后在编辑页补齐。|Stage 1 (Create & Train): Fill only training essentials. Orientation and background are auto-derived; cover, preview and tags are completed after training.|ステップ1（新規作成・学習開始）：学習に必要な項目のみ入力します。画面向きと背景は自動判定され、カバーやタグは学習完了後に設定します。
+stageTwoHint|阶段二（编辑与上架）：公共主播统一使用固定艺名（不设多语言文本框），补齐封面与 1 条试看视频及推荐标签后即可上架。|Stage 2 (Edit & Publish): Public hosts use one fixed stage name. Add a cover, one preview video and structured tags to publish.|ステップ2（編集・公開）：公開配信者は固定の芸名を使用します。カバー・プレビュー動画1本・タグを設定して公開します。
+legacyScriptHint|老版本历史模型由后台脚本一次性迁移，界面不再提供手工录入模型 ID 入口。|Legacy provider models are migrated by script; manual model ID entry is removed from the console.|旧バージョンのモデルはスクリプトで移行されるため、手動のモデル ID 入力は廃止しました。
+autoDerived|自动派生|Auto-derived|自動判定
+stageName|主播艺名（固定，全语言统一）|Stage name (fixed across languages)|配信者名（全言語共通）
+internalOpsNote|内部运营备注（仅后台可见）|Internal ops notes (admin only)|社内運用メモ（管理画面のみ）
+singlePreviewHint|公共主播仅需上传 1 条代表性试看视频（无需按语种预渲染多份）。|Upload one representative preview video (no per-language pre-renders needed).|代表的なプレビュー動画を1本アップロードします（言語別の事前生成は不要です）。
+framingMetaLabel|景别与人像框（模板预留）|Framing & portrait box (template reserved)|構図・人物枠（テンプレート予約）
+framingReservedNote|用于后续直播模板自动避让贴片；人像框坐标默认由识别服务回填，当前无需手动框选。|Reserved for automatic overlay placement in templates; bounding box is auto-populated by detection.|将来のテンプレート配置用に予約されています。座標は自動認識で補完されるため手動調整は不要です。
+full_body|全身|Full body|全身
+half_body|半身|Half body|上半身
+closeup|近景|Close-up|クローズアップ
+hoverPreviewHint|悬停静默预览 · 点击播放试看|Hover for motion preview · Click to watch|ホバーで動きを確認・クリックで再生
+studioMultilingualPreviewHint|此处展示默认形象试看；需试听多语言声音与口型效果，请进入直播间搭配声音后预览。|Showing default host preview. Pair a voice in Studio to preview multilingual speech.|既定の映像プレビューです。多言語音声と合わせた確認はスタジオで音声を選択して行えます。
+webhookAlert|飞书群机器人 Webhook 告警记录（模拟）|Feishu group bot webhook alerts (simulated)|Feishu グループボット Webhook 通知履歴（デモ）
 unavailable|所选主播或片段不可用，请更换|Selected host or clip is unavailable. Choose another.|選択した配信者またはクリップを変更してください
 waitTraining|可提前准备商品和话术，训练完成后才能开播|Prepare products and scripts now. Go live after training finishes.|商品と台本を準備できます。学習が完了するまで配信できません
 checksFailed|请先完成全部提训检查|Complete all training checks first|学習前チェックを完了してください

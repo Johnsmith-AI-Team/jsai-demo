@@ -1,4 +1,4 @@
-import type { VoiceData, Sound, Preview, Option } from "./types";
+import type { VoiceData, Sound, PublicVoice, Preview, Option } from "./types";
 import { previewLanguage } from "./types";
 import { durations } from "./waveforms";
 export const byChar = (lang: string) => /^(zh|ja|th)(-|$)/.test(lang);
@@ -28,35 +28,27 @@ export function previewEnabled(data: VoiceData, v: Sound, code: string) {
     (!("status" in v) || v.status === "ready")
   );
 }
-// Static review audio is shared. Keep the script and the three simulated speed measurements with each cached result.
-export function synthesized(o: Option, at: number, id: string): Preview {
+// Static review audio is shared. Keep the script with each cached result; baseline speed fields remain optional for P1.5.
+export function synthesized(o: Option, at: number): Preview {
   const lang = previewLanguage(o.code);
-  const unit = byChar(o.code);
-  const base = (unit ? 4 : 2.4) + (id.charCodeAt(id.length - 1) % 7) * 0.1;
-  const speeds = o.samples.map((sample, i) => {
-    const count = unit
-      ? Array.from(sample.replace(/[\p{P}\s]/gu, "")).length
-      : sample.trim().split(/\s+/).length;
-    const seconds = Math.max(
-      0.1,
-      Math.round((count / (base + (i - 1) * 0.2)) * 10) / 10,
-    );
-    return count / seconds;
-  });
-  const speed = [
-    Math.min(...speeds),
-    speeds.reduce((a, b) => a + b, 0) / speeds.length,
-    Math.max(...speeds),
-  ].map((n) => Number(n.toFixed(1)));
   return {
     state: "success",
     at,
     failures: 0,
-    speed,
     script: o.script,
     seconds: durations[lang],
     src: "/jsai-demo/design/voices/" + lang + ".mp3",
   };
+}
+export function resolvePublicPlayback(v: PublicVoice, targetLang: string) {
+  if (targetLang && v.previews[targetLang]?.src)
+    return { code: targetLang, fallback: false };
+  if (v.previews[v.lang]?.src)
+    return {
+      code: v.lang,
+      fallback: !!targetLang && targetLang !== v.lang,
+    };
+  return { code: targetLang || v.lang, fallback: false };
 }
 export function startPreview(
   v: Sound,
@@ -93,7 +85,7 @@ export function attempt(
   const old = v.previews[lang],
     option = data.languages.find((o) => o.code === lang);
   if (!option || old?.state === "stopped") return;
-  if (fault || !option.samples.length) {
+  if (fault || !option.script.trim()) {
     const failures = (old?.failures ?? 0) + 1;
     v.previews[lang] = {
       ...cached(old),
@@ -104,7 +96,7 @@ export function attempt(
       fault,
       due: automatic && failures < 5 ? at + 950 : undefined,
     };
-  } else v.previews[lang] = synthesized(option, at, v.id);
+  } else v.previews[lang] = synthesized(option, at);
 }
 export function nextDeadline(data: VoiceData) {
   let due = Infinity;

@@ -448,27 +448,44 @@ export function CustomerPicker({
   pool,
   ids,
   onChange,
+  exclude,
+  blockedLabels,
+  pageSize = 8,
 }: {
   pool: string[];
   ids: string[];
   onChange: (ids: string[]) => void;
+  exclude?: string[];
+  blockedLabels?: Record<string, string>;
+  pageSize?: number;
 }) {
   const m = useTranslations("management"),
-    [query, setQuery] = useState("");
+    [query, setQuery] = useState(""),
+    [page, setPage] = useState(1);
   const { customers } = useAccess();
+  const excluded = new Set(exclude ?? []);
   const list = customers.filter(
-      (c) =>
-        pool.includes(c.id) &&
-        `${c.name} ${c.id}`.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-    eligible = list.filter((c) => !c.disabled || ids.includes(c.id)),
-    all = eligible.length > 0 && eligible.every((c) => ids.includes(c.id));
+    (c) =>
+      pool.includes(c.id) &&
+      !excluded.has(c.id) &&
+      `${c.name} ${c.id}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const isBlocked = (c: (typeof customers)[number]) =>
+    (c.disabled || Boolean(blockedLabels?.[c.id])) && !ids.includes(c.id);
+  const eligible = list.filter((c) => !isBlocked(c));
+  const all = eligible.length > 0 && eligible.every((c) => ids.includes(c.id));
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const shown = list.slice((safePage - 1) * pageSize, safePage * pageSize);
   return (
     <div className="mg-picker">
       <div className="mg-picker-tools">
         <SearchField
           value={query}
-          onChange={setQuery}
+          onChange={(v) => {
+            setQuery(v);
+            setPage(1);
+          }}
           label={m("searchCustomers")}
         />
         <button
@@ -482,7 +499,7 @@ export function CustomerPicker({
                 : [
                     ...new Set([
                       ...ids,
-                      ...list.filter((c) => !c.disabled).map((c) => c.id),
+                      ...eligible.map((c) => c.id),
                     ]),
                   ],
             )
@@ -498,30 +515,67 @@ export function CustomerPicker({
         </button>
       </div>
       <div className="mg-check-list scroll-area">
-        {list.map((c) => (
-          <label key={c.id}>
-            <input
-              type="checkbox"
-              disabled={c.disabled && !ids.includes(c.id)}
-              checked={ids.includes(c.id)}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...ids, c.id]
-                    : ids.filter((k) => k !== c.id),
-                )
-              }
-            />
-            <span>{c.name}</span>
-            <small>{c.id}</small>
-          </label>
-        ))}
+        {shown.map((c) => {
+          const blocked = isBlocked(c);
+          const blockedNote = blockedLabels?.[c.id];
+          return (
+            <label key={c.id} className={blocked ? "mc-option-blocked" : undefined}>
+              <input
+                type="checkbox"
+                disabled={blocked}
+                checked={ids.includes(c.id)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? [...ids, c.id]
+                      : ids.filter((k) => k !== c.id),
+                  )
+                }
+              />
+              <span>{c.name}</span>
+              <small>{c.id}</small>
+              {blockedNote && <em className="mc-blocked-tag">{blockedNote}</em>}
+            </label>
+          );
+        })}
         {!list.length && <p className="mg-muted">{m("empty")}</p>}
       </div>
-      <small className="mg-selected">{m("selected", { n: ids.length })}</small>
+      <div className="mg-picker-foot">
+        <small className="mg-selected">{m("selected", { n: ids.length })}</small>
+        {totalPages > 1 && (
+          <div className="mg-pager">
+            <button
+              type="button"
+              className="mg-link"
+              disabled={safePage <= 1}
+              onClick={() => setPage(safePage - 1)}
+            >
+              {m("prevPage")}
+            </button>
+            <small>{m("pageIndicator", { page: safePage, total: totalPages })}</small>
+            <button
+              type="button"
+              className="mg-link"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(safePage + 1)}
+            >
+              {m("nextPage")}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
+const permissionMenuGroups: {
+  label: string;
+  domains: (typeof domains)[number][];
+}[] = [
+  { label: "menuGroupBusiness", domains: ["customers", "customer_groups", "agencies"] },
+  { label: "menuGroupAssets", domains: ["voices", "anchors", "safety", "templates"] },
+  { label: "menuGroupOrg", domains: ["staff", "roles", "audit"] },
+  { label: "menuGroupSystem", domains: ["system_config", "resources"] },
+];
 export function PermissionEditor({
   value,
   onChange,
@@ -537,32 +591,45 @@ export function PermissionEditor({
 }) {
   const m = useTranslations("management");
   return (
-    <div className="mc-perms">
-      {domains.map((d) => {
-        const keys = ["view", ...operations[d]]
-          .map((op) => (d + "." + op) as Permission)
-          .filter((k) => !agency || allowed.includes(k) || value.includes(k));
-        return keys.length ? (
-          <fieldset key={d}>
-            <legend>{m(d)}</legend>
-            {keys.map((k) => (
-              <label key={k}>
-                <input
-                  type="checkbox"
-                  disabled={readOnly || !allowed.includes(k)}
-                  checked={value.includes(k)}
-                  onChange={(e) =>
-                    onChange(changePermission(value, k, e.target.checked))
-                  }
-                />
-                {m(k.split(".")[1]!)}
-                {!allowed.includes(k) && value.includes(k) && !readOnly && (
-                  <small>{m("limited")}</small>
-                )}
-              </label>
-            ))}
-          </fieldset>
-        ) : null;
+    <div className="mc-perm-groups">
+      {permissionMenuGroups.map((group) => {
+        const blocks = group.domains
+          .map((d) => ({
+            d,
+            keys: ["view", ...operations[d]]
+              .map((op) => (d + "." + op) as Permission)
+              .filter((k) => !agency || allowed.includes(k) || value.includes(k)),
+          }))
+          .filter((item) => item.keys.length > 0);
+        if (!blocks.length) return null;
+        return (
+          <section key={group.label} className="mc-perm-group">
+            <h4>{m(group.label)}</h4>
+            <div className="mc-perms">
+              {blocks.map(({ d, keys }) => (
+                <fieldset key={d}>
+                  <legend>{m(d)}</legend>
+                  {keys.map((k) => (
+                    <label key={k}>
+                      <input
+                        type="checkbox"
+                        disabled={readOnly || !allowed.includes(k)}
+                        checked={value.includes(k)}
+                        onChange={(e) =>
+                          onChange(changePermission(value, k, e.target.checked))
+                        }
+                      />
+                      {m(k.split(".")[1]!)}
+                      {!allowed.includes(k) && value.includes(k) && !readOnly && (
+                        <small>{m("limited")}</small>
+                      )}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          </section>
+        );
       })}
     </div>
   );

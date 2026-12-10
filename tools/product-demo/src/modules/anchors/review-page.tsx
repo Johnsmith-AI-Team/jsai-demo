@@ -312,7 +312,7 @@ export function CloneReview() {
         )}
         {!ledger && activePerson(data, id)?.org === "platform" && (
           <details className="an-section">
-            <summary>{t("alert")}</summary>
+            <summary>{t("webhookAlert")}</summary>
             {(data.anchors.alerts ?? [])
               .filter((e) =>
                 e.org === "platform"
@@ -370,9 +370,13 @@ export function CloneReview() {
             )
           }
         >
+          {confirm.op === "lip" && confirm.a.batches.some(active) && (
+            <p className="mc-danger">{t("busyLip")}</p>
+          )}
           {confirm.op === "lip" &&
-            (confirm.a.live > 0 || confirm.a.batches.some(active)) && (
-              <p className="mc-danger">{t("busyLip")}</p>
+            !confirm.a.batches.some(active) &&
+            confirm.a.live > 0 && (
+              <p className="an-info-hint">{t("lipNextShowHint")}</p>
             )}
           {t("impact", {
             live: confirm.a.live,
@@ -454,6 +458,8 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
         { ...b, config: cfg },
       )
     : [];
+  const queue = reviewQueue(data, id);
+  const nextTodo = queue.find((item) => item.b.id !== b?.id);
   return (
     <div className="an-stack">
       <div className="an-heading">
@@ -470,6 +476,15 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
           </h2>
         </div>
         <State value={b?.status ?? cloneStatus(a)} />
+        <span className="an-grow" />
+        <Action
+          label="nextTodo"
+          disabled={!nextTodo}
+          title={!nextTodo ? "noMoreTodo" : undefined}
+          onClick={() =>
+            nextTodo && update({ anchor: null, batch: nextTodo.b.id })
+          }
+        />
       </div>
       <div className="an-columns">
         <Panel>

@@ -113,9 +113,15 @@ export type Clone = Base & {
   uploadLease?: { id: string; until: number };
   batches: Batch[];
 };
+export type FramingMeta = {
+  framingType?: "full_body" | "half_body" | "closeup";
+  personBbox?: { x: number; y: number; w: number; h: number };
+};
 export type PublicMeta = {
   name: Localized;
   description: Localized;
+  internalNote?: string;
+  framingMeta?: FramingMeta;
   regions: string[];
   styles: string[];
   categories: string[];

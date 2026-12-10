@@ -159,7 +159,7 @@ export function adminAction(
   } else if (cmd.op === "lip") {
     if (who.org !== "platform" || !can(s, id, "anchors.review"))
       return "denied";
-    if (a.live || a.batches.some(active) || !a.clips.some(available))
+    if (a.batches.some(active) || !a.clips.some(available))
       return "busyLip";
     if (a.config.commonLip !== cmd.expected) return "stale";
     a.config.commonLip = !a.config.commonLip;

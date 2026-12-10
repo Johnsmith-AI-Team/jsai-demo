@@ -1,6 +1,7 @@
 import {
   languages,
   styles,
+  accents,
   regions,
   catalogue,
 } from "../../shared/i18n/voice-fixtures";
@@ -38,8 +39,9 @@ export function seedVoices(): VoiceData {
   const data: VoiceData = {
     languages: languages.map(option),
     styles: styles.map(option),
+    accents: accents.map(option),
     regions: regions.map(option),
-    serial: 14,
+    serial: catalogue.length,
     requests: [],
     public: [],
     notices: [],
@@ -48,51 +50,103 @@ export function seedVoices(): VoiceData {
     favorites: {},
   };
   const at = Date.parse("2026-11-24T04:00:00Z");
-  data.public = catalogue.map(
-    ([name, region, langs, tags, en, zh, ja], i): PublicVoice => {
-      const selected = langs.split(" "),
-        lang = selected[0]!,
-        id = "PV-202611-" + String(i + 1).padStart(3, "0");
-      const v: PublicVoice = {
-        id,
-        name: { en: name, zh: "", ja: "" },
-        description: { en, zh, ja },
-        region,
-        lang,
-        gender: i % 2 ? "male" : "female",
-        styles: tags.split(" "),
-        languages: selected,
-        customers: [],
-        groups: i === 2 ? ["beauty"] : [],
-        limited: i === 2,
-        weight: 100 - i,
-        updated: at - i * 3600000,
-        provider,
-        providerId: i === 13 ? "" : "demo_" + region + "_" + (i + 1),
-        status: i === 13 ? "failed" : "ready",
-        publish: i === 11 ? "offline" : i >= 10 ? "unpublished" : "published",
-        reason: i === 11 ? "Campaign ended" : undefined,
-        clip: i === 13 ? sampleClip(lang) : undefined,
-        error: i === 13 ? "trainingError" : undefined,
-        hosts: i === 0 ? 2 : 0,
-        live: i === 0 ? 1 : 0,
-        planned: i === 0 ? 3 : 0,
-        previews: {},
-      };
-      if (i !== 13)
-        for (const code of selected)
-          v.previews[code] =
-            i === 1 && code === "th"
-              ? { state: "stopped", failures: 5, at, error: "synthesisError" }
-              : synthesized(
-                  data.languages.find((o) => o.code === code)!,
-                  at,
-                  id,
-                );
-      return v;
-    },
-  );
+  data.public = catalogue.map(([name, accent, langs, tags, note], i): PublicVoice => {
+    const selected = langs.split(" ").filter(Boolean),
+      lang = selected[0]!,
+      id = "PV-202611-" + String(i + 1).padStart(3, "0"),
+      failed = i === 13,
+      training = i === 14;
+    const v: PublicVoice = {
+      id,
+      name,
+      note,
+      accent,
+      lang,
+      gender: i % 2 ? "male" : "female",
+      styles: tags ? tags.split(" ").filter(Boolean) : [],
+      languages: selected,
+      customers: [],
+      groups: i === 2 ? ["beauty"] : [],
+      limited: i === 2,
+      weight: 100 - i,
+      updated: at - i * 3600000,
+      provider,
+      providerId:
+        failed || training ? "" : "demo_" + (accent || lang) + "_" + (i + 1),
+      status: failed ? "failed" : training ? "training" : "ready",
+      publish:
+        i === 11
+          ? "offline"
+          : i === 10 || i === 12 || failed || training
+            ? "unpublished"
+            : "published",
+      reason: i === 11 ? "Campaign ended" : undefined,
+      clip: failed || training ? sampleClip(lang) : undefined,
+      error: failed ? "trainingError" : undefined,
+      hosts: i === 0 ? 2 : 0,
+      live: i === 0 ? 1 : 0,
+      planned: i === 0 ? 3 : 0,
+      previews: {},
+    };
+    if (!failed && !training)
+      for (const code of selected)
+        v.previews[code] =
+          i === 1 && code === "th"
+            ? { state: "stopped", failures: 5, at, error: "synthesisError" }
+            : synthesized(
+                data.languages.find((o) => o.code === code)!,
+                at,
+              );
+    return v;
+  });
   return data;
+}
+const legacyAccentMap: Record<string, string> = {
+  US: "en_us",
+  UK: "en_gb",
+  SG: "en_sg",
+  AU: "en_au",
+  CN: "zh_cn",
+};
+const legacyStyleMap: Record<string, string> = {
+  bright: "energetic",
+  light: "energetic",
+  warm: "warm",
+  pro: "professional",
+  deep: "professional",
+  clear: "crisp",
+  soft: "calm",
+};
+// Migrate persisted localStorage snapshots from the previous demo schema safely.
+export function migrateVoices(s: AccessData) {
+  const data = s.voices;
+  if (!data) return;
+  if (!Array.isArray(data.accents)) data.accents = accents.map(option);
+  if (
+    Array.isArray(data.styles) &&
+    data.styles.some((o) => o.code === "bright" || o.code === "deep")
+  )
+    data.styles = styles.map(option);
+  for (const voice of data.public) {
+    const v = voice as Omit<PublicVoice, "name" | "status"> & {
+      name: string | { en?: string; zh?: string; ja?: string };
+      status: string;
+      region?: string;
+      description?: unknown;
+    };
+    if (typeof v.name !== "string")
+      v.name = v.name?.en || v.name?.zh || v.name?.ja || v.id;
+    if (v.accent === undefined)
+      v.accent = v.region ? (legacyAccentMap[v.region] ?? "") : "";
+    if (v.note === undefined) v.note = "";
+    if (v.status === "pending") v.status = "queued";
+    if (Array.isArray(v.styles))
+      v.styles = [
+        ...new Set(v.styles.map((code) => legacyStyleMap[code] ?? code)),
+      ].slice(0, 3);
+    delete v.region;
+    delete v.description;
+  }
 }
 // A historical grant and reservation account for each seeded request without changing a pre-existing module-one balance.
 export function seedRequests(s: AccessData) {
@@ -191,7 +245,6 @@ export function seedRequests(s: AccessData) {
         r.previews[code] = synthesized(
           s.voices.languages.find((o) => o.code === code)!,
           at,
-          id,
         );
     s.voices.requests.push(r);
     if (status === "rejected") continue;

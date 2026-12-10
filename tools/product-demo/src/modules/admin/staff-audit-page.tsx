@@ -9,6 +9,8 @@ import {
   assignedIds,
   canManagePerson,
   can,
+  emailOK,
+  isEnterpriseEmail,
   lastAdmin,
   inviteExpired,
   platform,
@@ -19,6 +21,7 @@ import {
   type Pair,
 } from "../../shared/scenario/admin-access-model";
 import {
+  CustomerPicker,
   DataTable,
   Dialog,
   ManagementPage,
@@ -247,10 +250,19 @@ function StaffDialog({
         ids: [],
       },
     ),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [confirmedExternal, setConfirmedExternal] = useState(false);
   const roles = roleChoices(data, id, org),
     scope = scopeIds(data, id);
   const patch = (v: Partial<Person>) => set({ ...draft, ...v });
+  const orgGroups = data.groups.filter((g) => (g.ownerOrgId ?? platform) === org);
+  const groupCovered = [
+    ...new Set(
+      orgGroups
+        .filter((g) => draft.groups.includes(g.id))
+        .flatMap((g) => g.ids),
+    ),
+  ];
   const affected = data.people
     .filter((p) => p.email === draft.email)
     .map((p) => name(p.org))
@@ -261,13 +273,21 @@ function StaffDialog({
     );
   const edit = action === "editStaff",
     invite = action === "invite";
+  const needsEnterpriseWarn =
+    invite &&
+    internal &&
+    emailOK(draft.email.trim()) &&
+    !isEnterpriseEmail(data, draft.email);
+  const enterpriseBlocked =
+    needsEnterpriseWarn &&
+    (data.systemConfig?.enforceEnterpriseDomain || !confirmedExternal);
   const stale =
     !!x &&
     JSON.stringify(data.people.find((p) => p.id === x.id)) !==
       JSON.stringify(x);
   const blockedGroup = (g: { ids: string[] }) =>
     g.ids.some((cid) => data.customers.some((c) => c.id === cid && c.disabled));
-  const blocked = data.groups.some(
+  const blocked = orgGroups.some(
     (g) => blockedGroup(g) && !x?.groups.includes(g.id),
   );
   return (
@@ -277,7 +297,7 @@ function StaffDialog({
       wide={edit}
       danger={["stop", "globalDisable", "revoke"].includes(action)}
       dirty={(!!x && edit && draft !== x) || (invite && !!draft.email)}
-      disabled={stale}
+      disabled={stale || enterpriseBlocked}
       error={stale ? m("stale") : error}
       submit={m(edit ? "save" : invite ? "invite" : "confirm")}
       save={async () => {
@@ -289,6 +309,7 @@ function StaffDialog({
                 expected: x,
                 person: {
                   ...draft,
+                  ids: draft.ids.filter((cid) => !groupCovered.includes(cid)),
                   id: key,
                   name: invite ? "User-" + key.slice(0, 6) : draft.name,
                 },
@@ -311,9 +332,33 @@ function StaffDialog({
                   type="email"
                   required
                   value={draft.email}
-                  onChange={(e) => patch({ email: e.target.value })}
+                  onChange={(e) => {
+                    patch({ email: e.target.value });
+                    setConfirmedExternal(false);
+                  }}
                 />
               </label>
+              {needsEnterpriseWarn && (
+                <div className="mc-warn-box" role="alert">
+                  <p>
+                    {m("nonEnterpriseWarn", {
+                      domains: (
+                        data.systemConfig?.enterpriseDomains ?? ["johnsmith.ai"]
+                      ).join(", "),
+                    })}
+                  </p>
+                  {!data.systemConfig?.enforceEnterpriseDomain && (
+                    <label className="mg-switch">
+                      <input
+                        type="checkbox"
+                        checked={confirmedExternal}
+                        onChange={(e) => setConfirmedExternal(e.target.checked)}
+                      />
+                      {m("confirmNonEnterprise")}
+                    </label>
+                  )}
+                </div>
+              )}
             </>
           )}
           <label>
@@ -349,27 +394,38 @@ function StaffDialog({
                 <fieldset>
                   <legend>{m("group")}</legend>
                   <Checks
-                    items={data.groups.map((g) => ({
+                    items={orgGroups.map((g) => ({
                       ...g,
                       disabled: blockedGroup(g) && !x?.groups.includes(g.id),
                     }))}
                     ids={draft.groups}
-                    change={(groups) => patch({ groups })}
+                    change={(groups) => {
+                      const covered = new Set(
+                        orgGroups
+                          .filter((g) => groups.includes(g.id))
+                          .flatMap((g) => g.ids),
+                      );
+                      patch({
+                        groups,
+                        ids: draft.ids.filter((cid) => !covered.has(cid)),
+                      });
+                    }}
                   />
                   {blocked && <small>{m("disabledGroup")}</small>}
                 </fieldset>
               )}
               <fieldset>
                 <legend>{m("scope")}</legend>
-                <Checks
-                  items={data.customers
-                    .filter((c) => scope.includes(c.id))
-                    .map((c) => ({
-                      ...c,
-                      disabled: c.disabled && !x?.ids.includes(c.id),
-                    }))}
-                  ids={draft.ids}
-                  change={(ids) => patch({ ids })}
+                {groupCovered.length > 0 && (
+                  <small className="mg-muted">
+                    {m("excludedByGroups", { n: groupCovered.length })}
+                  </small>
+                )}
+                <CustomerPicker
+                  pool={scope}
+                  exclude={groupCovered}
+                  ids={draft.ids.filter((cid) => !groupCovered.includes(cid))}
+                  onChange={(ids) => patch({ ids })}
                 />
               </fieldset>
             </>
@@ -501,6 +557,7 @@ function Batch({ add, close }: { add: boolean; close: () => void }) {
         </>
       ) : (
         <>
+          <small className="mg-muted">{m("batchLimitNote")}</small>
           <fieldset>
             <legend>{m("people")}</legend>
             <Checks
@@ -520,20 +577,19 @@ function Batch({ add, close }: { add: boolean; close: () => void }) {
           {person?.org === platform && person.all && (
             <fieldset>
               <legend>{m("group")}</legend>
-              <Checks items={data.groups} ids={groups} change={setGroups} />
+              <Checks
+                items={data.groups.filter((g) => (g.ownerOrgId ?? platform) === platform)}
+                ids={groups}
+                change={setGroups}
+              />
             </fieldset>
           )}
           <fieldset>
             <legend>{m("customerList")}</legend>
-            <Checks
-              items={data.customers
-                .filter((c) => pool.includes(c.id))
-                .map((c) => ({
-                  id: c.id,
-                  name: c.name + (c.disabled ? " · " + m("disabled") : ""),
-                }))}
+            <CustomerPicker
+              pool={pool}
               ids={customers}
-              change={setCustomers}
+              onChange={setCustomers}
             />
           </fieldset>
         </>

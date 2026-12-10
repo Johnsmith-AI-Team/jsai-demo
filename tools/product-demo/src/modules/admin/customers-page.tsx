@@ -163,11 +163,15 @@ function Relations({
 }) {
   const { m } = useManagement(),
     r = useRelations(c);
+  const text = staff
+    ? r.staff
+    : r.agencies[0]?.name || m("direct");
   return (
-    <span className="mc-wrap">
-      {staff
-        ? r.staff
-        : r.agencies.map((a) => a.name).join("、") || m("direct")}
+    <span
+      className={staff ? "mc-operators-clamp" : "mc-wrap"}
+      title={text}
+    >
+      {text}
     </span>
   );
 }
@@ -384,7 +388,24 @@ export function CustomersPage() {
                       <ServiceBadge key="service" customer={c} />
                     ),
                     <Activity key="activity" n={c.live} />,
-                    <span key="market" title={c.country}>{marketName(c.country)}</span>,
+                    (() => {
+                      const markets = c.countries?.length
+                        ? c.countries
+                        : c.country
+                          ? [c.country]
+                          : [];
+                      const full = markets.map(marketName).join("、");
+                      const short = !markets.length
+                        ? "—"
+                        : markets.length <= 2
+                          ? full
+                          : `${markets.slice(0, 2).map(marketName).join("、")} +${markets.length - 2}`;
+                      return (
+                        <span key="market" title={full || "—"}>
+                          {short}
+                        </span>
+                      );
+                    })(),
                     owner?.name ?? (
                       <span>
                         {m("pending")}
@@ -445,12 +466,13 @@ export function CustomersPage() {
   );
 }
 function CreateCustomer({ close }: { close: () => void }) {
-  const { m, data, id } = useManagement(),
+  const { m, data, id, person } = useManagement(),
     f = useFrame(),
+    internal = person?.org === platform,
     [profile, set] = useState(blankProfile),
     [email, setEmail] = useState(""),
     [groups, setGroups] = useState<string[]>([]),
-    [agency, setAgency] = useState(""),
+    [agency, setAgency] = useState(internal ? "" : (person?.org ?? "")),
     [error, fail] = useState(""),
     [created, success] = useState<CustomerAccount>();
   const canAssign =
@@ -472,7 +494,7 @@ function CreateCustomer({ close }: { close: () => void }) {
             type="button"
             onClick={() => {
               close();
-              f.go("customers", { customer: created.id, tab: "capability" });
+              f.go("customers", { customer: created.id, tab: "quotas" });
             }}
           >
             {m("configureNow")}
@@ -544,10 +566,9 @@ function CreateCustomer({ close }: { close: () => void }) {
 }
 const customerTabs = [
   "profile",
-  "capability",
   "shopAccess",
-  "quotas",
   "members",
+  "quotas",
 ];
 function Details({ c }: { c: CustomerAccount }) {
   const { data, id, m, person } = useManagement(),

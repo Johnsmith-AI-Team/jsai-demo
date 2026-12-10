@@ -22,6 +22,7 @@ export function usePublicFilters(rows: PublicAnchor[], admin = false) {
     background: ["fixed", "transparent"],
     region: s.voices.regions.map((o) => o.code),
     categories: s.anchors.categories.map((o) => o.code),
+    styles: s.anchors.styles.map((o) => o.code),
   };
   if (admin)
     Object.assign(fields, {
@@ -41,6 +42,7 @@ export function usePublicFilters(rows: PublicAnchor[], admin = false) {
       background: [a.config.mode === "scene" ? "fixed" : "transparent"],
       region: a.regions,
       categories: a.categories,
+      styles: a.styles,
       state: [a.ready],
       publishState: [a.publish],
       audience: [a.limited ? "limited" : "allCustomers"],
@@ -51,7 +53,7 @@ export function usePublicFilters(rows: PublicAnchor[], admin = false) {
       [
         a.id,
         ...Object.values(a.name),
-        ...Object.values(a.description),
+        ...(admin ? [a.internalNote ?? ""] : []),
         ...a.clips.map((c) => c.model),
       ]
         .join(" ")
@@ -65,7 +67,9 @@ export function usePublicFilters(rows: PublicAnchor[], admin = false) {
         ? s.voices.regions
         : k === "categories"
           ? s.anchors.categories
-          : []
+          : k === "styles"
+            ? s.anchors.styles
+            : []
     ).find((o) => o.code === id);
     return item ? localized(item.name, locale) : t(id);
   };

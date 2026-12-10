@@ -1034,6 +1034,11 @@
   padding: 8px;
 }
 
+.is-collapsed .nav-row.is-active-group {
+  color: var(--primary);
+  background: var(--sidebar-active-background);
+}
+
 .is-collapsed .ops-badge {
   padding: 6px;
   justify-content: center;
@@ -1643,7 +1648,7 @@
     grid-template-columns: 200px minmax(0, 1fr);
   }
 
-  .admin-frame {
+  .admin-frame:not(.compact-nav) {
     --admin-nav-min: 196px;
   }
 

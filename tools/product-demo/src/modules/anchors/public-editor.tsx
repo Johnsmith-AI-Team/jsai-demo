@@ -1,16 +1,19 @@
 "use client";
 import { useState } from "react";
 import { useLocale } from "@ai-live/i18n/react";
-import { Names } from "../voices/settings-page";
-import { enabled, localized } from "../voices/types";
+import { localized } from "../voices/types";
 import { Checks } from "../admin/controls";
-import { Dialog, useManagement } from "../admin/management-ui";
+import {
+  CustomerPicker,
+  Dialog,
+  useManagement,
+} from "../admin/management-ui";
 import { blankPublic } from "./seed";
 import { Action, Field, Select, useText, useWrite } from "./common";
 import { FaultSelect, TrainingParams, Upload, readThumbnail } from "./media-ui";
-import { defaultLimits, makeClip, validateMedia } from "./rules";
+import { defaultLimits, validateMedia } from "./rules";
 import { publicAction } from "./public-model";
-import type { Clip, PublicAnchor } from "./types";
+import type { Clip, FramingMeta, PublicAnchor } from "./types";
 export function PublicEditor({
   old,
   append = false,
@@ -28,39 +31,55 @@ export function PublicEditor({
     write = useWrite();
   const [v, set] = useState<PublicAnchor>(() => {
     const a = old ? structuredClone(old) : blankPublic();
+    a.method = "video";
     if (append) {
       a.clips = [];
-      a.method = "video";
     }
     if (!old) {
       a.config.gender = "female";
-      a.regions = enabled(data.voices.regions)
-        .slice(0, 1)
-        .map((o) => o.code);
+    }
+    if (!a.framingMeta) {
+      a.framingMeta = {
+        framingType: "half_body",
+        personBbox: { x: 0.22, y: 0.12, w: 0.56, h: 0.86 },
+      };
     }
     return a;
   });
-  const [task, setTask] = useState(""),
-    [error, fail] = useState(""),
+  const [error, fail] = useState(""),
     [reading, setReading] = useState(false),
     [listen, play] = useState(false),
     [voiceGender, filterGender] = useState("");
   const editing = !!old && !append,
     patch = (p: Partial<PublicAnchor>) => set((s) => ({ ...s, ...p }));
   const stale = !!old && old.updated !== v.updated;
+  const mainClip =
+    v.clips.find((c) => c.id === v.config.main) ?? v.clips[0];
+  const derivedOrientation: PublicAnchor["orientation"] = mainClip
+    ? mainClip.width > mainClip.height
+      ? "landscape"
+      : "portrait"
+    : v.orientation;
   function clips(list: Clip[]) {
+    const mainId = append
+      ? v.config.main
+      : list.some((c) => c.id === v.config.main)
+        ? v.config.main
+        : (list.find((c) => c.seconds >= 180)?.id ?? list[0]?.id ?? "");
+    const nextMain = list.find((c) => c.id === mainId) ?? list[0];
     patch({
       clips: list,
+      orientation: nextMain
+        ? nextMain.width > nextMain.height
+          ? "landscape"
+          : "portrait"
+        : v.orientation,
       common: list.some((c) => c.id === v.common)
         ? v.common
         : (list[0]?.id ?? ""),
       config: {
         ...v.config,
-        main: append
-          ? v.config.main
-          : list.some((c) => c.id === v.config.main)
-            ? v.config.main
-            : (list.find((c) => c.seconds >= 180)?.id ?? list[0]?.id ?? ""),
+        main: mainId,
       },
     });
   }
@@ -105,6 +124,7 @@ export function PublicEditor({
       x.publish === "published" && (!voiceGender || x.gender === voiceGender),
   );
   const voice = data.voices.public.find((x) => x.id === v.voice);
+  const pool = data.customers.filter((c) => !c.voided).map((c) => c.id);
   async function save() {
     let target = old?.id ?? "";
     if (
@@ -119,10 +139,10 @@ export function PublicEditor({
           id,
           target,
           append
-            ? { op: "append", clips: v.clips, method: v.method, fault: v.fault }
+            ? { op: "append", clips: v.clips, method: "video", fault: v.fault }
             : editing
               ? { op: "edit", meta: v }
-              : { op: "create", value: v },
+              : { op: "create", value: { ...v, method: "video" } },
         );
         if (!err && !old) target = s.anchors.public[0]!.id;
         return err;
@@ -132,6 +152,9 @@ export function PublicEditor({
       done(target);
     }
   }
+  const setFixedName = (raw: string) =>
+    patch({ name: { en: raw, zh: raw, ja: raw } });
+  const bbox = v.framingMeta?.personBbox;
   return (
     <Dialog
       wide
@@ -142,9 +165,28 @@ export function PublicEditor({
       error={stale ? t("stale") : error ? t(error) : undefined}
     >
       <fieldset className="an-stack an-editor-fields" disabled={reading}>
-        {!editing && (
+        {!editing && !append && (
+          <div className="an-stage-note">
+            <p>{t("stageOneHint")}</p>
+            <small>{t("legacyScriptHint")}</small>
+          </div>
+        )}
+        {editing && (
+          <div className="an-stage-note">
+            <p>{t("stageTwoHint")}</p>
+          </div>
+        )}
+        {!append && (
           <div className="an-fields">
-            {!append && (
+            <Field label="stageName">
+              <input
+                required
+                maxLength={60}
+                value={v.name.en}
+                onChange={(e) => setFixedName(e.target.value)}
+              />
+            </Field>
+            {!editing && (
               <Select
                 label="mode"
                 value={v.multi ? "multi" : "single"}
@@ -155,68 +197,60 @@ export function PublicEditor({
                 }}
               />
             )}
-            <Select
-              label="method"
-              value={v.method}
-              values={["model", "video"]}
-              change={(x) => {
-                clips([]);
-                patch({ method: x as PublicAnchor["method"] });
-              }}
-            />
           </div>
         )}
-        {!append && (
+        {editing && (
           <>
-            <Names
-              label={t("name")}
-              value={v.name}
-              change={(name) => patch({ name })}
-              max={60}
-            />
-            <Names
-              label={t("description")}
-              value={v.description}
-              change={(description) => patch({ description })}
-              max={200}
-            />
-            <div className="an-fields">
-              <Select
-                label="orientation"
-                values={["portrait", "landscape"]}
-                value={v.orientation}
-                change={(x) =>
-                  patch({ orientation: x as PublicAnchor["orientation"] })
-                }
+            <Field label="internalOpsNote">
+              <textarea
+                rows={2}
+                maxLength={200}
+                value={v.internalNote ?? ""}
+                onChange={(e) => patch({ internalNote: e.target.value })}
               />
-              {!editing && v.method === "model" && (
-                <>
-                  <Select
-                    label="gender"
-                    values={["female", "male"]}
-                    value={v.config.gender}
-                    change={(x) =>
-                      patch({
-                        config: { ...v.config, gender: x as "female" | "male" },
-                      })
-                    }
-                  />
-                  <Select
-                    label="background"
-                    values={["transparent", "fixed"]}
-                    value={v.config.mode === "scene" ? "fixed" : "transparent"}
-                    change={(x) =>
-                      patch({
-                        config: {
-                          ...v.config,
-                          mode: x === "fixed" ? "scene" : "green",
-                        },
-                      })
-                    }
-                  />
-                </>
-              )}
+            </Field>
+            <div className="an-derived-row">
+              <span>
+                {t("gender")}: <strong>{t(v.config.gender || "female")}</strong>
+              </span>
+              <span>
+                {t("orientation")} ({t("autoDerived")}):{" "}
+                <strong>{t(derivedOrientation)}</strong>
+              </span>
+              <span>
+                {t("background")} ({t("autoDerived")}):{" "}
+                <strong>
+                  {t(v.config.mode === "scene" ? "fixed" : "transparent")}
+                </strong>
+              </span>
             </div>
+            <fieldset className="an-stack">
+              <legend>{t("framingMetaLabel")}</legend>
+              <div className="an-fields">
+                <Select
+                  label="framingMetaLabel"
+                  values={["full_body", "half_body", "closeup"]}
+                  value={v.framingMeta?.framingType ?? "half_body"}
+                  change={(x) =>
+                    patch({
+                      framingMeta: {
+                        ...v.framingMeta,
+                        framingType: x as FramingMeta["framingType"],
+                      },
+                    })
+                  }
+                />
+                {bbox && (
+                  <Field label="autoDerived">
+                    <input
+                      readOnly
+                      value={`bbox(${bbox.x}, ${bbox.y}, ${bbox.w}, ${bbox.h})`}
+                    />
+                  </Field>
+                )}
+              </div>
+              <small>{t("framingReservedNote")}</small>
+            </fieldset>
             {pick("regions")}
             {pick("categories")}
             {pick("styles")}
@@ -308,6 +342,7 @@ export function PublicEditor({
                 </Field>
               ))}
             </div>
+            <small>{t("singlePreviewHint")}</small>
             <Action
               label="sampleCover"
               onClick={() =>
@@ -338,12 +373,10 @@ export function PublicEditor({
                   ids={v.groups}
                   change={(groups) => patch({ groups })}
                 />
-                <Checks
-                  items={data.customers
-                    .filter((c) => !c.voided)
-                    .map((c) => ({ id: c.id, name: c.name }))}
+                <CustomerPicker
+                  pool={pool}
                   ids={v.customers}
-                  change={(customers) => patch({ customers })}
+                  onChange={(customers) => patch({ customers })}
                 />
               </>
             )}
@@ -351,49 +384,7 @@ export function PublicEditor({
         )}
         {!editing && (
           <>
-            {v.method === "video" ? (
-              <Upload add={add} single={!v.multi} onReading={setReading} />
-            ) : (
-              <>
-                {v.multi && (
-                  <div className="an-row">
-                    <Field label="taskId">
-                      <input
-                        value={task}
-                        maxLength={120}
-                        onChange={(e) => setTask(e.target.value)}
-                      />
-                    </Field>
-                    <Action
-                      label="importTask"
-                      disabled={!task.trim()}
-                      onClick={() =>
-                        clips(
-                          Array.from({ length: 4 }, (_, i) => ({
-                            ...makeClip(
-                              task + "-" + (i + 1) + ".mp4",
-                              i ? 35 : 185,
-                            ),
-                            model: task + "-" + (i + 1),
-                          })),
-                        )
-                      }
-                    />
-                  </div>
-                )}
-                {(v.multi || !v.clips.length) && (
-                  <Action
-                    label="addClip"
-                    onClick={() =>
-                      clips([
-                        ...v.clips,
-                        makeClip("clip-" + (v.clips.length + 1) + ".mp4", 185),
-                      ])
-                    }
-                  />
-                )}
-              </>
-            )}
+            <Upload add={add} single={!v.multi} onReading={setReading} />
             {v.clips.map((c, i) => (
               <div className="an-fields" key={c.id}>
                 <Field label="clipName">
@@ -409,8 +400,7 @@ export function PublicEditor({
                     onChange={(e) => changeClip(i, { note: e.target.value })}
                   />
                 </Field>
-                {v.method === "video" &&
-                  !v.multi &&
+                {!v.multi &&
                   (["start", "end"] as const).map((k) => (
                     <Field label={k} key={k}>
                       <input
@@ -425,15 +415,6 @@ export function PublicEditor({
                       />
                     </Field>
                   ))}
-                {v.method === "model" && (
-                  <Field label="providerId">
-                    <input
-                      required
-                      value={c.model}
-                      onChange={(e) => changeClip(i, { model: e.target.value })}
-                    />
-                  </Field>
-                )}
                 <Action
                   label="remove"
                   onClick={() => clips(v.clips.filter((x) => x.id !== c.id))}
@@ -441,37 +422,49 @@ export function PublicEditor({
               </div>
             ))}
             {!!v.clips.length && !append && (
-              <div className="an-fields">
-                {(["main", "common"] as const).map((k) => (
-                  <Select
-                    key={k}
-                    label={k}
-                    values={v.clips.map((c) => c.id)}
-                    value={k === "main" ? v.config.main : v.common}
-                    display={(key) => v.clips.find((c) => c.id === key)!.name}
-                    change={(key) =>
-                      k === "main"
-                        ? patch({ config: { ...v.config, main: key } })
-                        : patch({ common: key })
-                    }
-                  />
-                ))}
-              </div>
+              <>
+                <div className="an-fields">
+                  {(["main", "common"] as const).map((k) => (
+                    <Select
+                      key={k}
+                      label={k}
+                      values={v.clips.map((c) => c.id)}
+                      value={k === "main" ? v.config.main : v.common}
+                      display={(key) => v.clips.find((c) => c.id === key)!.name}
+                      change={(key) =>
+                        k === "main"
+                          ? patch({ config: { ...v.config, main: key } })
+                          : patch({ common: key })
+                      }
+                    />
+                  ))}
+                </div>
+                <div className="an-derived-row">
+                  <span>
+                    {t("orientation")} ({t("autoDerived")}):{" "}
+                    <strong>{t(derivedOrientation)}</strong>
+                  </span>
+                  <span>
+                    {t("background")} ({t("autoDerived")}):{" "}
+                    <strong>
+                      {t(v.config.mode === "scene" ? "fixed" : "transparent")}
+                    </strong>
+                  </span>
+                </div>
+              </>
             )}
-            {v.method === "video" && (
-              <TrainingParams
-                poster={v.poster}
-                config={v.config}
-                change={(config) => patch({ config })}
-                clips={v.clips}
-                locked={append}
-                applyMasks={(m) =>
-                  patch({
-                    clips: v.clips.map((c) => ({ ...c, mask: m[c.id] })),
-                  })
-                }
-              />
-            )}
+            <TrainingParams
+              poster={v.poster}
+              config={v.config}
+              change={(config) => patch({ config })}
+              clips={v.clips}
+              locked={append}
+              applyMasks={(m) =>
+                patch({
+                  clips: v.clips.map((c) => ({ ...c, mask: m[c.id] })),
+                })
+              }
+            />
             <FaultSelect value={v.fault} change={(fault) => patch({ fault })} />
           </>
         )}

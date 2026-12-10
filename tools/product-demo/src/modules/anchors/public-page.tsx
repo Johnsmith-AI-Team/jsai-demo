@@ -133,15 +133,24 @@ export function PublicAnchors() {
             <Action label="back" onClick={() => update({ anchor: null })} />
             <div className="an-heading">
               <Thumbnail
-                name={localized(a.name, locale)}
+                name={a.name.en}
                 id={a.id}
                 poster={a.poster}
                 open={() => show(a)}
               />
               <div>
                 <small>{a.id}</small>
-                <h2>{localized(a.name, locale)}</h2>
-                <p>{localized(a.description, locale)}</p>
+                <h2>{a.name.en}</h2>
+                {a.internalNote && (
+                  <p className="mg-muted">
+                    {t("internalOpsNote")}：{a.internalNote}
+                  </p>
+                )}
+                {a.framingMeta?.framingType && (
+                  <small>
+                    {t("framingMetaLabel")} · {t(a.framingMeta.framingType)}
+                  </small>
+                )}
               </div>
               <State value={a.ready} />
               <State value={a.publish} />
@@ -261,7 +270,7 @@ export function PublicAnchors() {
                   <Thumbnail
                     id={h.id}
                     poster={h.poster}
-                    name={localized(h.name, locale)}
+                    name={h.name.en}
                     open={() => show(h)}
                   />
                   <div>
@@ -269,7 +278,7 @@ export function PublicAnchors() {
                       className="mg-link"
                       onClick={() => update({ anchor: h.id })}
                     >
-                      {localized(h.name, locale)}
+                      {h.name.en}
                     </button>
                     <small>{h.id}</small>
                   </div>
@@ -349,8 +358,11 @@ export function PublicAnchors() {
             return ok;
           }}
         >
-          {prompt.op === "lip" && (target.live > 0 || target.due) && (
+          {prompt.op === "lip" && target.due && (
             <p className="mc-danger">{t("busyLip")}</p>
+          )}
+          {prompt.op === "lip" && !target.due && target.live > 0 && (
+            <p className="an-info-hint">{t("lipNextShowHint")}</p>
           )}
           {t("impact", {
             live: target.live,

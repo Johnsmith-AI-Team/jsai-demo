@@ -5,13 +5,14 @@ import { Plus } from "lucide-react";
 import { useFrame } from "../../shared/components/frame-context";
 import {
   agencyOn,
-  agencyPermissions,
+  agencyTiers,
   can,
   current,
   inviteExpired,
   platform,
   scopeIds,
   type Agency,
+  type AgencyTier,
 } from "../../shared/scenario/admin-access-model";
 import {
   DataTable,
@@ -35,8 +36,13 @@ export function AgenciesPage() {
         <Panel title={a.name}>
           <div className="mc-pad">
             <p>
-              {a.modes.map((x) => m(x)).join(" · ")}　{a.until || m("noExpiry")}
+              {a.modes.map((x) => m(x)).join(" · ")}　
+              {a.consoleAccess === false
+                ? m("consoleOff")
+                : m(a.tier === "channel" ? "tierChannel" : "tierBasic")}
+              　{a.until || m("noExpiry")}
             </p>
+            <small className="mg-muted">{m("agencyRolesNote")}</small>
             <b>{m("agencyScope")}</b>
             <p>{scopeIds(data, id).map(name).join("、") || m("unassigned")}</p>
             <b>{m("ceiling")}</b>
@@ -48,13 +54,8 @@ export function AgenciesPage() {
               onChange={() => {}}
             />
             <div className="mg-actions">
-              {["staff", "roles"].map(
-                (k) =>
-                  can(data, id, k === "staff" ? "staff" : "roles") && (
-                    <Button key={k} onClick={() => f.go(k)}>
-                      {m(k === "staff" ? "team" : k)}
-                    </Button>
-                  ),
+              {can(data, id, "staff") && (
+                <Button onClick={() => f.go("staff")}>{m("team")}</Button>
               )}
             </div>
           </div>
@@ -81,6 +82,7 @@ export function AgenciesPage() {
           cols={[
             "agencyName",
             "mode",
+            "tierLabel",
             "state",
             "agencyScope",
             "agencyUntil",
@@ -111,6 +113,9 @@ export function AgenciesPage() {
               cells: [
                 <b key="agency">{a.name}</b>,
                 a.modes.map((x) => m(x)).join(" · "),
+                a.consoleAccess === false
+                  ? m("consoleOff")
+                  : m(a.tier === "channel" ? "tierChannel" : "tierBasic"),
                 m(state),
                 a.ids.length,
                 a.until || m("noExpiry"),
@@ -198,16 +203,24 @@ function AgencyDialog({
 }) {
   const { m, data, id, run } = useManagement(),
     [draft, set] = useState<Agency>(
-      agency ?? {
-        name: "",
-        id: "",
-        enabled: false,
-        ids: [],
-        permissions: [],
-        until: "",
-        modes: [],
-        memo: "",
-      },
+      agency
+        ? {
+            ...agency,
+            consoleAccess: agency.consoleAccess !== false,
+            tier: agency.tier ?? "basic",
+          }
+        : {
+            name: "",
+            id: "",
+            enabled: false,
+            consoleAccess: true,
+            tier: "basic",
+            ids: [],
+            permissions: [...agencyTiers.basic],
+            until: "",
+            modes: ["managed"],
+            memo: "",
+          },
     ),
     [manager, change] = useState({ name: "", email: "" }),
     [error, fail] = useState("");
@@ -218,6 +231,17 @@ function AgencyDialog({
         x.role === "agencyManager" &&
         x.status === "active",
     );
+  const consoleOn = draft.consoleAccess !== false;
+  const selectedTier: AgencyTier = draft.tier === "channel" ? "channel" : "basic";
+  const blockedLabels: Record<string, string> = {};
+  for (const other of data.agencies) {
+    if (other.id === draft.id) continue;
+    for (const cid of other.ids) {
+      blockedLabels[cid] = m("assignedToOther", { name: other.name });
+    }
+  }
+  const selectTier = (tier: AgencyTier) =>
+    patch({ tier, permissions: [...agencyTiers[tier]] });
   return (
     <Dialog
       title={m(agency ? "configure" : "newAgency")}
@@ -225,11 +249,13 @@ function AgencyDialog({
       close={close}
       dirty={
         agency
-          ? draft !== agency
-          : !!draft.name ||
-            !!manager.name ||
-            !!manager.email ||
-            !!draft.permissions.length
+          ? JSON.stringify(draft) !==
+            JSON.stringify({
+              ...agency,
+              consoleAccess: agency.consoleAccess !== false,
+              tier: agency.tier ?? "basic",
+            })
+          : !!draft.name || !!manager.name || !!manager.email || !!draft.ids.length
       }
       error={error}
       save={async () => {
@@ -238,6 +264,9 @@ function AgencyDialog({
             type: "agency",
             agency: {
               ...draft,
+              consoleAccess: consoleOn,
+              tier: selectedTier,
+              permissions: consoleOn ? [...agencyTiers[selectedTier]] : [],
               id: draft.id || "agency-" + crypto.randomUUID().slice(0, 8),
             },
             expected: agency,
@@ -302,14 +331,64 @@ function AgencyDialog({
           checked={draft.enabled}
           onChange={(e) => patch({ enabled: e.target.checked })}
         />
-        {m("openAccess")}
+        {m("enabled")}
       </label>
       {!enabled && <small>{m("needManager")}</small>}
       <fieldset>
+        <legend>{m("tierLabel")}</legend>
+        <label className="mg-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={consoleOn}
+            onChange={(e) =>
+              patch({
+                consoleAccess: e.target.checked,
+                permissions: e.target.checked ? [...agencyTiers[selectedTier]] : [],
+              })
+            }
+          />
+          {m("openAccess")}
+        </label>
+        {!consoleOn ? (
+          <small className="mg-muted">{m("consoleOffNote")}</small>
+        ) : (
+          <>
+            <div className="mc-tier-grid" role="radiogroup" aria-label={m("tierLabel")}>
+              {(["basic", "channel"] as const).map((tier) => (
+                <label
+                  key={tier}
+                  className="mc-tier-card"
+                  data-selected={selectedTier === tier}
+                >
+                  <input
+                    type="radio"
+                    name="agency-tier"
+                    checked={selectedTier === tier}
+                    onChange={() => selectTier(tier)}
+                  />
+                  <span>
+                    <strong>
+                      {m(tier === "channel" ? "tierChannel" : "tierBasic")}
+                    </strong>
+                    <small>
+                      {m(tier === "channel" ? "tierChannelDesc" : "tierBasicDesc")}
+                    </small>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <small className="mg-muted">{m("agencyRolesNote")}</small>
+          </>
+        )}
+      </fieldset>
+      <fieldset>
         <legend>{m("agencyScope")}</legend>
+        <small className="mg-muted">{m("singleAgencyHint")}</small>
         <CustomerPicker
           pool={scopeIds(data, id)}
           ids={draft.ids}
+          blockedLabels={blockedLabels}
           onChange={(ids) => patch({ ids })}
         />
       </fieldset>
@@ -320,15 +399,6 @@ function AgencyDialog({
           onChange={(e) => patch({ memo: e.target.value })}
         />
       </label>
-      <fieldset>
-        <legend>{m("ceiling")}</legend>
-        <PermissionEditor
-          agency
-          allowed={agencyPermissions}
-          value={draft.permissions}
-          onChange={(permissions) => patch({ permissions })}
-        />
-      </fieldset>
     </Dialog>
   );
 }

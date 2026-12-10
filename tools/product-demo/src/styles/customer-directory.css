@@ -624,13 +624,24 @@
 }
 
 @media (width > 640px) {
-  .mc-customers [data-column="operators"] .mc-wrap {
+  .mc-customers [data-column="operators"] .mc-wrap,
+  .mc-customers [data-column="operators"] .mc-operators-clamp {
     min-inline-size: 8rem;
   }
 
   .mc-customers [data-column="partner"] .mc-wrap {
     min-inline-size: 5rem;
   }
+}
+
+.mc-operators-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-block-size: 2lh;
+  max-inline-size: 14rem;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 @media (width <= 640px) {

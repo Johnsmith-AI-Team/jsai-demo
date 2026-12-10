@@ -273,28 +273,51 @@ describe("Assignments and identity boundaries", () => {
       ),
     ).toHaveLength(0);
   });
-  it("does not leak delegations or automatically restore withdrawn assignments", () => {
+  it("enforces single-agency exclusivity and does not leak or auto-restore withdrawn assignments", () => {
     let s = seedAccess();
     const a = s.agencies[0]!,
       other = s.agencies[1]!;
-    s = apply(s, {
-      type: "agency",
-      expected: other,
-      agency: { ...other, ids: [...other.ids, "C-001"] },
-    });
+    expect(
+      applyAccess(s, admin, {
+        type: "agency",
+        expected: other,
+        agency: { ...other, ids: [...other.ids, "C-001"] },
+      }),
+    ).toMatchObject({ ok: false, error: "boundCustomer" });
     s = apply(s, {
       type: "agency",
       expected: a,
       agency: { ...a, ids: a.ids.slice(1) },
     });
+    const nextOther = s.agencies[1]!;
+    s = apply(s, {
+      type: "agency",
+      expected: nextOther,
+      agency: { ...nextOther, ids: [...nextOther.ids, "C-001"] },
+    });
     expect(scopeIds(s, li)).toEqual(["C-002"]);
     expect(scopeIds(s, "north-manager")).toContain("C-001");
-    s = apply(s, { type: "agency", expected: s.agencies[0], agency: a });
+    s = apply(s, {
+      type: "agency",
+      expected: s.agencies[1],
+      agency: { ...s.agencies[1]!, ids: nextOther.ids },
+    });
+    s = apply(s, {
+      type: "agency",
+      expected: s.agencies[0],
+      agency: { ...s.agencies[0]!, ids: a.ids },
+    });
     expect(scopeIds(s, li)).not.toContain("C-001");
     s = apply(s, {
       type: "agency",
-      expected: a,
-      agency: { ...a, enabled: false },
+      expected: s.agencies[0],
+      agency: { ...s.agencies[0]!, consoleAccess: false },
+    });
+    expect(visibleCustomers(s, li)).toEqual([]);
+    s = apply(s, {
+      type: "agency",
+      expected: s.agencies[0],
+      agency: { ...s.agencies[0]!, consoleAccess: true, enabled: false },
     });
     expect(visibleCustomers(s, li)).toEqual([]);
     expect(roleChoices(s, manager, other.id)).toHaveLength(0);
@@ -532,7 +555,7 @@ describe("Confirmation and recovery boundaries", () => {
     if (!r.ok) throw Error(r.error);
     expect(applyAccess(r.data, admin, cmd, at, "batch-1")).toEqual(r);
   });
-  it("checks which staff are affected and protects a stale customer switch", () => {
+  it("checks which staff are affected and protects stale service expiry updates", () => {
     const s = seedAccess(),
       role = s.roles.find((r) => r.id === "operator")!,
       c = s.customers[0]!;
@@ -544,12 +567,12 @@ describe("Confirmation and recovery boundaries", () => {
         expectedMembers: [],
       }),
     ).toMatchObject({ ok: false, error: "roleChanged" });
-    const cmd = {
-      type: "capability" as const,
+    const cmd: Command = {
+      type: "serviceExpiry",
       id: c.id,
-      reason: "review",
-      expected: c.settings,
-      settings: { ...c.settings, obs: !c.settings.obs },
+      reason: "renewal",
+      expected: c.serviceExpiresAt ?? "",
+      until: later(90),
     };
     const next = apply(s, cmd);
     expect(applyAccess(next, admin, cmd)).toMatchObject({
@@ -605,24 +628,126 @@ describe("Review trail", () => {
       next,
     );
   });
-  it("rejects broken strategy and channel values from an obsolete form", () => {
-    const s = seedAccess(),
-      c = s.customers[0]!;
-    for (const change of [
-      { strategy: "other" },
-      { channels: ["Shopee", "Shopee"] },
-      { channels: ["unknown"] },
-    ]) {
-      expect(
-        applyAccess(s, admin, {
-          type: "capability",
-          id: c.id,
-          expected: c.settings,
-          settings: { ...c.settings, ...change },
-          reason: "check",
-        }),
-      ).toMatchObject({ ok: false, error: "invalidFields" });
-    }
+  it("validates system config, allows minimal customer creation, channel agency creation, super editing admin role, and excludes frontend prepare from admin audit", () => {
+    let s = seedAccess();
+    // System config validation & update
+    expect(
+      applyAccess(s, admin, {
+        type: "systemConfig",
+        reason: "bad range",
+        config: {
+          ...s.systemConfig,
+          channels: [{ ...s.systemConfig.channels[0]!, maxReplyChars: 5 }],
+        },
+      }),
+    ).toMatchObject({ ok: false, error: "invalidFields" });
+    s = apply(s, {
+      type: "systemConfig",
+      reason: "add domain",
+      config: {
+        ...s.systemConfig,
+        enterpriseDomains: ["johnsmith.ai", "corp.example"],
+      },
+    });
+    expect(s.systemConfig.enterpriseDomains).toContain("corp.example");
+
+    // Minimal customer creation (only org name + owner email required; countries/langs optional)
+    const minimal = apply(s, {
+      type: "create",
+      email: "minimal@example.org",
+      groups: [],
+      agency: "",
+      assign: false,
+      profile: {
+        name: "Minimal Corp",
+        country: "",
+        countries: [],
+        lang: "",
+        langs: [],
+        zone: "UTC",
+        industry: "",
+        currency: "",
+        note: "",
+      },
+    });
+    expect(minimal.customers[0]).toMatchObject({
+      name: "Minimal Corp",
+      country: "",
+      countries: [],
+      zone: "UTC",
+    });
+
+    // Channel-tier agency can create a customer locked to its own org
+    const byAgency = apply(
+      s,
+      {
+        type: "create",
+        email: "channel-client@example.org",
+        groups: [],
+        agency: "agency-north",
+        assign: false,
+        profile: {
+          name: "Channel Client",
+          country: "",
+          countries: ["SG", "TH"],
+          lang: "",
+          langs: ["en", "th"],
+          zone: "UTC",
+          industry: "",
+          currency: "",
+          note: "",
+        },
+      },
+      manager,
+    );
+    const createdId = byAgency.customers[0]!.id;
+    expect(byAgency.agencies.find((a) => a.id === agency)!.ids).toContain(
+      createdId,
+    );
+    expect(
+      byAgency.agencies.find((a) => a.id === "agency-north")!.ids,
+    ).not.toContain(createdId);
+
+    // Super admin can edit built-in admin role; platform manager cannot
+    const adminRole = s.roles.find((r) => r.id === "admin")!;
+    expect(
+      applyAccess(s, "platform-manager", {
+        type: "role",
+        expected: adminRole,
+        role: {
+          ...adminRole,
+          permissions: adminRole.permissions.filter((k) => k !== "audit.view"),
+        },
+      }),
+    ).toMatchObject({ ok: false, error: "denied" });
+    const editedAdmin = apply(s, {
+      type: "role",
+      expected: adminRole,
+      role: {
+        ...adminRole,
+        permissions: adminRole.permissions.filter((k) => k !== "audit.view"),
+      },
+    });
+    expect(
+      editedAdmin.roles.find((r) => r.id === "admin")!.permissions,
+    ).not.toContain("audit.view");
+
+    // Admin audit excludes frontend ordinary prepare edits
+    const prepared = apply(
+      s,
+      {
+        type: "prepare",
+        id: "C-001",
+        source: "member",
+        email: "ops.a@demo.local",
+        name: "Serum X",
+        script: "Test",
+      },
+      "member",
+    );
+    expect(scopedLog(prepared, admin).some((e) => e.action === "prepare")).toBe(
+      false,
+    );
   });
 });
 

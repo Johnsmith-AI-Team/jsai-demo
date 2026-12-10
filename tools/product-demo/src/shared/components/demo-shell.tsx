@@ -217,9 +217,23 @@ function Navigation({
       </button>
     );
   };
+  const activeGroup = (id: string) => {
+    if (id === "business")
+      return (
+        view === "customers" ||
+        customers.includes(view) ||
+        assets.includes(view) ||
+        safety.includes(view) ||
+        view === "liveOps"
+      );
+    if (id === "commercial") return view === "resources";
+    if (id === "manageUsers") return team.includes(view);
+    if (id === "systemMenu") return view === "voice-settings";
+    return false;
+  };
   const toggleGroup = (id: string, Icon = Folder, level = 0) => (
     <AdminNavEntry
-      className={`nav-row group-row level-${level}`}
+      className={`nav-row group-row level-${level}${collapsed && level === 0 && activeGroup(id) ? " is-active-group" : ""}`}
       label={t(longNames && id === "tools" ? "reviewMediumGroup" : id)}
       collapsed={collapsed}
       leading={level === 0 && <Icon size={16} />}

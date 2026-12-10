@@ -29,10 +29,29 @@ import {
 import { library, workspace, latestVoices } from "./access";
 import { CreateDialog } from "./create-dialog";
 import { WebDetail } from "./web-detail";
-import { localized, type Workspace } from "./types";
+import { defaultLanguage, type Workspace } from "./types";
 import { favorite, orgCredits, returned } from "./model";
+import { resolvePublicPlayback } from "./previews";
 import { editVoices } from "./store";
 import { previewTrack, QuickPlay, useDictionary } from "./audio-ui";
+
+const preferredLangKey = "demo.voices.preferredLang";
+function readPreferredLang() {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.sessionStorage.getItem(preferredLangKey) ?? "";
+  } catch {
+    return "";
+  }
+}
+function savePreferredLang(code: string) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(preferredLangKey, code);
+  } catch {
+    // Ignore storage restriction in private browsing.
+  }
+}
 export function useVoiceWorkspace(): Workspace {
   const f = useFrame();
   const [source, org] = f.selection?.split(":") ?? [];
@@ -54,11 +73,24 @@ function VoiceList({ w }: { w: Workspace }) {
       Record<string, Record<string, string>>
     >({}),
     [closed, showClosed] = useState(false),
-    [stars, onlyStars] = useState(false);
+    [stars, onlyStars] = useState(false),
+    [preferredLang, setPreferredLang] = useState<string>(readPreferredLang);
   const player = usePlayback(),
     { track, close } = player;
   const user = workspace(s, w);
-  const catalogue = library(s, w);
+  const enabledLangs = dict.choices("languages");
+  const orgLangRaw = user
+    ? user.customer.lang === "zh"
+      ? "zh-CN"
+      : user.customer.lang
+    : "";
+  const defaultPriorityLang = enabledLangs.some((o) => o.id === orgLangRaw)
+    ? orgLangRaw
+    : defaultLanguage(s.voices, locale);
+  const priorityLang = enabledLangs.some((o) => o.id === preferredLang)
+    ? preferredLang
+    : defaultPriorityLang;
+  const catalogue = library(s, w, priorityLang);
   const mineRecords = latestVoices(s.voices, w.org);
   const isPublic = q.get("tab") === "library";
   const playingVoice =
@@ -72,7 +104,8 @@ function VoiceList({ w }: { w: Workspace }) {
     track?.code &&
     playingVoice.previews[track.code]?.src === track.src &&
     (!("languages" in playingVoice) ||
-      playingVoice.languages.includes(track.code))
+      playingVoice.languages.includes(track.code) ||
+      playingVoice.lang === track.code)
   );
   useEffect(() => {
     if (track && !playable) close();
@@ -126,22 +159,20 @@ function VoiceList({ w }: { w: Workspace }) {
     )
     .sort((a, b) => b.updated - a.updated);
   const selected = s.voices.favorites[w.org] ?? [];
+  const playTarget = filters.languages || priorityLang;
   const list = catalogue.filter(
     (v) =>
       (!stars || selected.includes(v.id)) &&
       (!filters.languages || v.languages.includes(filters.languages)) &&
-      (!filters.regions || v.region === filters.regions) &&
+      (!filters.accents || v.accent === filters.accents) &&
       (!filters.gender || v.gender === filters.gender) &&
       (!filters.styles || v.styles.includes(filters.styles)) &&
-      [...Object.values(v.name), ...Object.values(v.description)].some((x) =>
-        x.toLowerCase().includes(query),
-      ),
+      [v.name, v.id].some((x) => x.toLowerCase().includes(query)),
   );
   const visibleMine = all.filter((r) => closed || r.status !== "closed");
   const credits = orgCredits(s, w.org);
   const activeFilter =
     Object.values(filters).some(Boolean) || (mine ? closed : stars);
-  const orgLang = customer.lang === "zh" ? "zh-CN" : customer.lang;
   const add = (
     <button className="v-btn primary" onClick={() => setCreate(true)}>
       <Plus size={17} />
@@ -245,12 +276,12 @@ function VoiceList({ w }: { w: Workspace }) {
               <MoreFilters
                 desktop
                 count={
-                  [filters.regions, filters.gender, filters.styles].filter(
+                  [filters.accents, filters.gender, filters.styles].filter(
                     Boolean,
                   ).length
                 }
               >
-                {(["regions", "gender", "styles"] as const).map((k) => (
+                {(["accents", "gender", "styles"] as const).map((k) => (
                   <Filter
                     key={k}
                     label={t(k)}
@@ -281,10 +312,32 @@ function VoiceList({ w }: { w: Workspace }) {
           )}
         </div>
         <div className="v-scroll scroll-area" key={tab}>
-          {!mine && !filters.languages && !stars && !!list.length && (
-            <div className="vm-sort-note">
-              <Globe2 size={14} />
-              {t("recommendedLang", { lang: dict.lang(orgLang) })}
+          {!mine && !filters.languages && enabledLangs.length > 0 && (
+            <div
+              className="vm-lang-bar"
+              role="group"
+              aria-label={t("priorityLang")}
+            >
+              <span className="vm-lang-label">
+                <Globe2 size={14} />
+                {t("recommendedLang", { lang: dict.lang(priorityLang) })}
+              </span>
+              <div className="vm-lang-pills">
+                {enabledLangs.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="vm-lang-pill"
+                    aria-pressed={priorityLang === opt.id}
+                    onClick={() => {
+                      setPreferredLang(opt.id);
+                      savePreferredLang(opt.id);
+                    }}
+                  >
+                    {opt.name}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {mine && !visibleMine.length ? (
@@ -370,9 +423,15 @@ function VoiceList({ w }: { w: Workspace }) {
                     </li>
                   ))
                 : list.map((v) => {
-                    const name = localized(v.name, locale),
+                    const name = v.name,
                       star = selected.includes(v.id),
-                      code = filters.languages || v.lang;
+                      resolved = resolvePublicPlayback(v, playTarget),
+                      fallbackNote = resolved.fallback
+                        ? t("fallbackPreviewHint", {
+                            original: dict.lang(resolved.code),
+                            target: dict.lang(playTarget),
+                          })
+                        : undefined;
                     return (
                       <li
                         key={v.id}
@@ -382,19 +441,35 @@ function VoiceList({ w }: { w: Workspace }) {
                         <QuickPlay
                           shared={player}
                           waveform
-                          key={code}
-                          track={previewTrack(v, code, name)}
+                          key={resolved.code + "-" + playTarget}
+                          track={previewTrack(
+                            v,
+                            resolved.code,
+                            name,
+                            fallbackNote,
+                          )}
                         />
                         <div className="vm-flex">
                           <span className="v-voice-label">
                             <b>{name}</b>
-                            <small>{localized(v.description, locale)}</small>
+                            <small>
+                              {[
+                                t(v.gender),
+                                dict.lang(v.lang),
+                                v.accent ? dict.label("accents", v.accent) : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                            {fallbackNote && (
+                              <small className="vm-fallback-tag">
+                                {fallbackNote}
+                              </small>
+                            )}
                           </span>
                           <span className="vm-pair">
-                            {t(v.gender)} · {dict.label("regions", v.region)}
-                            <small>
-                              {v.languages.map(dict.lang).join(" / ")}
-                            </small>
+                            <small>{t("applicable")}</small>
+                            <span>{v.languages.map(dict.lang).join(" / ")}</span>
                           </span>
                           <span className="vm-tags">
                             {v.styles.map((k) => (

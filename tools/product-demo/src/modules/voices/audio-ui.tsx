@@ -30,7 +30,6 @@ import { Transport, usePlayback, type Playback, type Track } from "./player";
 import { editVoices } from "./store";
 import { testVoice } from "./public-model";
 import { canManage } from "./access";
-import { byChar } from "./previews";
 import { durations, peaks } from "./waveforms";
 
 export function useDictionary() {
@@ -58,7 +57,13 @@ export function useDictionary() {
     ));
   function activeFilters(filters: Record<string, string>) {
     const active = { ...filters };
-    for (const key of ["lang", "languages", "regions", "styles"] as const) {
+    for (const key of [
+      "lang",
+      "languages",
+      "accents",
+      "regions",
+      "styles",
+    ] as const) {
       const code = active[key];
       if (
         code &&
@@ -77,7 +82,12 @@ export function useDictionary() {
     lang: (code: string) => label("languages", code),
   };
 }
-export function previewTrack(v: Sound, code: string, name: string): Track {
+export function previewTrack(
+  v: Sound,
+  code: string,
+  name: string,
+  note?: string,
+): Track {
   const p = v.previews[code];
   return {
     id: v.id + ":" + code,
@@ -86,6 +96,7 @@ export function previewTrack(v: Sound, code: string, name: string): Track {
     lang: previewLanguage(code),
     src: p?.src ?? "",
     name,
+    note,
     seconds: p?.seconds,
     download: name + "-" + code + ".mp3",
   };
@@ -386,7 +397,7 @@ export function PreviewSummary({ v, codes }: { v: Sound; codes: string[] }) {
       <small className={errors ? "vm-red" : ""}>
         {errors
           ? t("errors", { n: errors })
-          : t(done === codes.length ? "measured" : "incomplete")}
+          : t(done === codes.length ? "complete" : "incomplete")}
       </small>
     </span>
   );
@@ -501,21 +512,13 @@ export function TestDrawer({
                   {t(p?.state ?? "incomplete")}
                 </span>
               </div>
-              {p?.speed && (
+              {p?.src && (
                 <>
-                  <small>
-                    {t("speedRange", {
-                      min: p.speed[0]!,
-                      avg: p.speed[1]!,
-                      max: p.speed[2]!,
-                    })}{" "}
-                    {t(byChar(k) ? "chars" : "words")}
-                  </small>
                   <Transport
                     track={previewTrack(v, k, lang(k))}
                     player={player}
                   />
-                  <small>{p.script}</small>
+                  {p.script && <small>{p.script}</small>}
                 </>
               )}
               {p?.error && (

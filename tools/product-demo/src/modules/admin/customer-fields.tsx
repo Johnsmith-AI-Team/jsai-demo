@@ -34,9 +34,11 @@ import { Checks, Filter, MotionRail, options } from "./controls";
 
 export const blankProfile: Profile = {
   name: "",
-  country: "SG",
-  lang: "en",
-  zone: "Asia/Singapore",
+  country: "",
+  countries: [],
+  lang: "",
+  langs: [],
+  zone: "UTC",
   industry: "",
   currency: "",
   note: "",
@@ -74,13 +76,15 @@ export function ProfileFields({
     internal = person?.org === platform;
   const lang = new Intl.DisplayNames([locale], { type: "language" });
   const marketName = useMarketName();
-  const field = (k: keyof Profile) => ({
+  const selectedCountries = v.countries ?? (v.country ? [v.country] : []);
+  const selectedLangs = v.langs ?? (v.lang ? [v.lang] : []);
+  const field = (k: "name" | "zone" | "industry" | "currency" | "note") => ({
     value: v[k],
     onChange: (e: { target: { value: string } }) =>
       set({ ...v, [k]: e.target.value }),
   });
   const choices = (
-    k: keyof Profile,
+    k: "zone" | "industry" | "currency",
     label: string,
     values: string[],
     format?: (x: string) => string,
@@ -88,13 +92,15 @@ export function ProfileFields({
     <label>
       {m(label)}
       <DemoSelect
-        searchable={["country", "lang", "zone"].includes(k) || undefined}
+        searchable={k === "zone" || undefined}
         {...field(k)}
       >
         {options(values, format)}
       </DemoSelect>
     </label>
   );
+  const currentAgencyName =
+    data.agencies.find((a) => a.id === person?.org)?.name ?? "";
   return (
     <>
       <div className="mc-fields">
@@ -130,13 +136,6 @@ export function ProfileFields({
             ) && <small>{m("sameEmail")}</small>}
           </label>
         )}
-        {choices(
-          "country",
-          "market",
-          unique(0),
-          (k) => marketName(k) + " · " + k,
-        )}
-        {choices("lang", "language", unique(1), (k) => lang.of(k) ?? k)}
         {choices("zone", "timezone", ["UTC", ...unique(2), "Asia/Shanghai"])}
         {choices("currency", "currency", ["", ...unique(3)], (k) => k || "—")}
         {choices(
@@ -146,7 +145,7 @@ export function ProfileFields({
           (k) =>
             !k ? "—" : t.has("industries." + k) ? t("industries." + k) : k,
         )}
-        {setAgency && (
+        {setAgency && internal && (
           <label>
             {m("partner")}
             <DemoSelect
@@ -165,11 +164,46 @@ export function ProfileFields({
             </DemoSelect>
           </label>
         )}
+        {setEmail && !internal && (
+          <label>
+            {m("partner")}
+            <Input readOnly value={currentAgencyName} />
+            <small>{m("lockedAgency")}</small>
+          </label>
+        )}
       </div>
+      <fieldset>
+        <legend>{m("market")}</legend>
+        <Checks
+          items={unique(0).map((k) => ({
+            id: k,
+            name: marketName(k) + " · " + k,
+          }))}
+          ids={selectedCountries}
+          change={(countries) =>
+            set({ ...v, countries, country: countries[0] ?? "" })
+          }
+        />
+      </fieldset>
+      <fieldset>
+        <legend>{m("language")}</legend>
+        <Checks
+          items={unique(1).map((k) => ({
+            id: k,
+            name: lang.of(k) ?? k,
+          }))}
+          ids={selectedLangs}
+          change={(langs) => set({ ...v, langs, lang: langs[0] ?? "" })}
+        />
+      </fieldset>
       {internal && can(data, id, "customer_groups.manage") && (
         <fieldset>
           <legend>{m("group")}</legend>
-          <Checks items={data.groups} ids={groups} change={setGroups} />
+          <Checks
+            items={data.groups.filter((g) => (g.ownerOrgId ?? platform) === platform)}
+            ids={groups}
+            change={setGroups}
+          />
         </fieldset>
       )}
       {internal && (
@@ -230,7 +264,9 @@ export function useCustomerFilters(
   const base = customers.filter(
     (c) =>
       (c.id + " " + c.name).toLowerCase().includes(q.trim().toLowerCase()) &&
-      (!country || c.country === country) &&
+      (!country ||
+        c.country === country ||
+        (c.countries ?? []).includes(country)) &&
       (!origin || (c.origin ?? "admin") === origin) &&
       (!live || !!c.live === (live === "onAir")) &&
       (!group ||

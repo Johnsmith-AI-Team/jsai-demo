@@ -4,13 +4,21 @@ import { seedTemplates } from "../../modules/templates/library";
 import { upgradeSafety } from "../../modules/safety/migrate";
 import { migrateAnchors } from "../../modules/anchors/seed";
 import { forgetRecordings } from "../../modules/voices/files";
-import { seedVoices, seedRequests } from "../../modules/voices/catalogue";
+import {
+  seedVoices,
+  seedRequests,
+  migrateVoices,
+} from "../../modules/voices/catalogue";
 import { useSyncExternalStore } from "react";
 import {
+  agencyTiers,
   applyAccess,
+  defaultSystemConfig,
+  platform,
   recordRejection,
   seedAccess,
   type AccessData,
+  type AgencyTier,
   type Command,
   type Result,
 } from "./admin-access-model";
@@ -74,6 +82,8 @@ function read(strict = false) {
             (k: string) => k !== "voices.review" && k !== "voices.manage",
           );
         }
+      } else {
+        migrateVoices(value);
       }
       if (!value.templates) {
         value.templates = seedTemplates();
@@ -96,7 +106,55 @@ function read(strict = false) {
       migrateAnchors(value, Date.parse(today()));
       for (const c of value.customers as AccessData["customers"]) {
         if (!c.origin) c.origin = c.id === "C-006" ? "self" : "admin";
+        if (!c.countries) c.countries = c.country ? [c.country] : [];
+        if (!c.langs) c.langs = c.lang ? [c.lang] : [];
+        for (const shop of c.shops) {
+          if (!shop.country) shop.country = c.country || "SG";
+          if (!shop.currency) shop.currency = c.currency || "USD";
+        }
       }
+      for (const g of value.groups as AccessData["groups"]) {
+        if (!g.ownerOrgId) g.ownerOrgId = platform;
+      }
+      for (const a of value.agencies as AccessData["agencies"]) {
+        const tier: AgencyTier =
+          a.tier ??
+          (a.id === "agency-aurora" || a.permissions.includes("customers.create")
+            ? "channel"
+            : "basic");
+        a.tier = tier;
+        if (a.consoleAccess === undefined) a.consoleAccess = true;
+        a.permissions = a.consoleAccess ? [...agencyTiers[tier]] : [];
+      }
+      for (const role of value.roles as AccessData["roles"]) {
+        role.permissions = role.permissions.filter(
+          (k) => (k as string) !== "customers.capability",
+        );
+        if (
+          role.org === platform &&
+          (role.id === "super" || role.id === "admin") &&
+          !role.permissions.includes("system_config.view")
+        ) {
+          role.permissions = [
+            ...new Set([
+              ...role.permissions,
+              "system_config.view",
+              "system_config.manage",
+            ] as const),
+          ];
+        }
+        if (role.org !== platform) {
+          role.permissions = role.permissions.filter(
+            (k) => k !== "roles.view" && k !== "roles.manage",
+          );
+          if (
+            role.id === "agencyManager" &&
+            !role.permissions.includes("customers.create")
+          )
+            role.permissions = [...agencyTiers.channel];
+        }
+      }
+      if (!value.systemConfig) value.systemConfig = defaultSystemConfig();
       if (
         !(value.people as AccessData["people"]).some(
           (x) => x.id === "platform-dual",

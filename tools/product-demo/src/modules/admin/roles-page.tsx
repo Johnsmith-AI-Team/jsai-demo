@@ -65,7 +65,10 @@ export function RolesPage() {
       (x) => x.org === org && x.role === r.id && x.status !== "revoked",
     ).length;
   const locked =
-    !manage || ["admin", "super", "agencyManager"].includes(value.id);
+    !manage ||
+    value.id === "super" ||
+    (value.id === "admin" && person?.role !== "super") ||
+    ["agencyManager", "agencyStaff"].includes(value.id);
   const added = value.permissions.filter(
     (k) => !expected?.permissions.includes(k),
   );
@@ -190,6 +193,7 @@ export function RolesPage() {
               </label>
             )}
             <small>{m("affected", { n: count(value) })}</small>
+            <p className="mc-perm-note">{m("codeDeclaredPermissions")}</p>
             <PermissionEditor
               value={value.permissions}
               allowed={allowed}

@@ -1,12 +1,11 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
-import {customerChannels} from "../../shared/data/fixtures";
-import { LimitPanel } from "../anchors/limits";
 import { useLocaleState } from "./locale-state";
-import { Building2, Network } from "lucide-react";
+import { Building2, Copy, Network } from "lucide-react";
 import { useState } from "react";
 import { Button, Input } from "@ai-live/ui";
 import { useFrame } from "../../shared/components/frame-context";
+import { useScenario } from "../../shared/scenario/scenario-context";
 import {
   can,
   groupIds,
@@ -16,12 +15,11 @@ import {
   profileOf,
   type CustomerAccount,
 } from "../../shared/scenario/admin-access-model";
-import { dayMs, today } from "../../shared/scenario/entitlements";
+import { dayMs, expiry, today } from "../../shared/scenario/entitlements";
 import { Badge } from "../../shared/components/ui";
 import { DataTable, Dialog, useManagement } from "./management-ui";
-import { ProfileFields } from "./customer-fields";
-import { RecoveryPreview } from "./recovery-preview";
-import { Checks, CopyInvite } from "./controls";
+import { ProfileFields, useMarketName } from "./customer-fields";
+import { CopyInvite } from "./controls";
 import { useRelations } from "./customers-page";
 import { CustomerQuotas } from "./resources-page";
 export function shopStatus(
@@ -38,6 +36,83 @@ export function shopStatus(
           ? "soonService"
           : "active";
 }
+function ServiceExpiryPanel({ c }: { c: CustomerAccount }) {
+  const { data, id, m, run } = useManagement();
+  const currentUntil =
+    c.serviceExpiresAt || expiry(data, c.id, "live_duration") || "";
+  const [until, setUntil] = useState(currentUntil);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const editable = !c.disabled && can(data, id, "customers.edit");
+  return (
+    <section className="mc-expiry-card">
+      <div className="mc-expiry-head">
+        <h3>{m("serviceExpiryTitle")}</h3>
+        <p>{m("serviceExpiryHint")}</p>
+      </div>
+      <form
+        className="mc-expiry-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!editable || saving) return;
+          if (!reason.trim()) return setError(m("reasonRequired"));
+          setSaving(true);
+          const err = await run({
+            type: "serviceExpiry",
+            id: c.id,
+            until,
+            reason,
+            expected: c.serviceExpiresAt ?? "",
+          });
+          setSaving(false);
+          setError(err);
+          if (!err) setReason("");
+        }}
+      >
+        <label className="mc-expiry-field">
+          {m("serviceUntil")}
+          <input
+            type="date"
+            disabled={!editable || saving}
+            value={until}
+            onChange={(e) => {
+              setUntil(e.target.value);
+              setError("");
+            }}
+          />
+        </label>
+        {editable && (
+          <>
+            <label className="mc-expiry-field">
+              {m("reason")} *
+              <Input
+                required
+                disabled={saving}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
+            <Button
+              type="submit"
+              disabled={saving || !until || !reason.trim()}
+            >
+              {m(saving ? "savingNow" : "updateExpiry")}
+            </Button>
+          </>
+        )}
+      </form>
+      {error && (
+        <p role="alert" className="mc-danger">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
 export function CustomerTab({
   c,
   tab,
@@ -52,36 +127,54 @@ export function CustomerTab({
   setAction: (v: string) => void;
 }) {
   const { data, id, person, m, run, time } = useManagement(),
+    { notify } = useScenario(),
+    marketName = useMarketName(),
     { agencies, staff } = useRelations(c);
+  const currentAgency =
+    data.agencies.find((a) => a.ids.includes(c.id))?.id ?? "";
   const [draftProfile, update] = useLocaleState("profile", profileOf(c)),
     [draftGroups, updateGroups] = useLocaleState(
       "groups",
       groupIds(data, c.id),
     ),
-    [draftSettings, setSettings] = useLocaleState(
-      "customer-tabs-settings",
-      c.settings,
+    [draftAgency, updateAgency] = useLocaleState(
+      "profile-agency",
+      currentAgency,
     ),
-    [reason, setReason] = useLocaleState("customer-tabs-reason", ""),
     [error, fail] = useState(""),
     [expected, snapshot] = useLocaleState("customer-tabs-expected", c),
     [expectedGroups, rememberGroups] = useLocaleState(
       "profile-original-groups",
       groupIds(data, c.id),
+    ),
+    [expectedAgency, rememberAgency] = useLocaleState(
+      "profile-original-agency",
+      currentAgency,
     );
   const [saving, setSaving] = useState(false);
   const profile = dirty ? draftProfile : profileOf(c),
     groups = dirty ? draftGroups : groupIds(data, c.id),
-    settings = dirty ? draftSettings : c.settings;
-  const editable =
-    !c.disabled &&
-    can(
-      data,
-      id,
-      tab === "profile" ? "customers.edit" : "customers.capability",
+    agency = dirty ? draftAgency : currentAgency;
+  const editable = !c.disabled && can(data, id, "customers.edit");
+  const canAssignAgency =
+    person?.org === platform && can(data, id, "agencies.manage");
+  if (tab === "quotas")
+    return (
+      <>
+        <ServiceExpiryPanel key={c.id + "-" + (c.serviceExpiresAt ?? "")} c={c} />
+        <CustomerQuotas c={c} />
+      </>
     );
-  if (tab === "quotas") return <CustomerQuotas c={c} />;
-  if (tab === "shopAccess")
+  if (tab === "shopAccess") {
+    const copyShopLink = async (shop: CustomerAccount["shops"][number]) => {
+      const link = `https://auth.ailive.demo/${shop.channel.toLowerCase()}/connect?org=${encodeURIComponent(c.id)}&shop=${encodeURIComponent(shop.id)}`;
+      try {
+        await navigator.clipboard?.writeText(link);
+      } catch {
+        // Demo clipboard fallback
+      }
+      notify(m("authLinkCopied"));
+    };
     return (
       <>
         <div className="mc-shop-note">{m("shopReadOnly")}</div>
@@ -90,23 +183,28 @@ export function CustomerTab({
           cols={[
             "shopName",
             "channel",
-            "market",
+            "shopSite",
             "shopId",
             "state",
             "expiry",
             "sync",
+            "operation",
           ].map((k) => m(k))}
           rows={c.shops.map((x) => {
             const status = shopStatus(x);
             const remaining = Math.round(
               (Date.parse(x.until) - Date.parse(today())) / dayMs,
             );
+            const siteCountry = x.country || c.country;
+            const siteText =
+              (siteCountry ? marketName(siteCountry) : "—") +
+              (x.currency ? " · " + x.currency : "");
             return {
               id: x.id,
               cells: [
                 x.name,
                 x.channel,
-                c.country,
+                siteText,
                 x.id,
                 <Badge
                   key="status"
@@ -134,12 +232,22 @@ export function CustomerTab({
                   )}
                 </span>,
                 time(x.sync),
+                <button
+                  key="copy"
+                  type="button"
+                  className="mg-link"
+                  onClick={() => copyShopLink(x)}
+                >
+                  <Copy size={13} aria-hidden="true" />
+                  {m("copyAuthLink")}
+                </button>,
               ],
             };
           })}
         />
       </>
     );
+  }
   if (tab === "members")
     return (
       <>
@@ -187,231 +295,151 @@ export function CustomerTab({
     JSON.stringify(a) === JSON.stringify(b);
   const stale =
     dirty &&
-    (tab === "profile"
-      ? !same(profileOf(c), profileOf(expected)) ||
-        !same(groupIds(data, c.id), expectedGroups)
-      : !same(c.settings, expected.settings));
+    (!same(profileOf(c), profileOf(expected)) ||
+      !same(groupIds(data, c.id), expectedGroups) ||
+      currentAgency !== expectedAgency);
   const reset = () => {
     setDirty(false);
-    setReason("");
     fail("");
   };
   function change(
     nextProfile = profile,
     nextGroups = groups,
-    nextSettings = settings,
-    nextReason = reason,
+    nextAgency = agency,
   ) {
     if (!dirty) {
       snapshot(c);
       rememberGroups(groupIds(data, c.id));
+      rememberAgency(currentAgency);
     }
     update(nextProfile);
     updateGroups(nextGroups);
-    setSettings(nextSettings);
-    setReason(nextReason);
+    updateAgency(nextAgency);
     fail("");
     const original = dirty ? expected : c;
+    const baseAgency = dirty ? expectedAgency : currentAgency;
     setDirty(
       !same(nextProfile, profileOf(original)) ||
         !same(
           [...nextGroups].sort(),
           [...(dirty ? expectedGroups : groupIds(data, c.id))].sort(),
         ) ||
-        !same(nextSettings, original.settings) ||
-        !!nextReason,
+        nextAgency !== baseAgency,
     );
   }
-  const changes =
-    tab === "capability"
-      ? [
-          !same(
-            [...settings.channels].sort(),
-            [...expected.settings.channels].sort(),
-          ),
-          settings.obs !== expected.settings.obs,
-          settings.strategy !== expected.settings.strategy,
-        ].filter(Boolean).length
-      : 0;
-  const patch = (v: Partial<typeof settings>) =>
-    change(profile, groups, { ...settings, ...v });
   return (
-    <>
-      <form
-        className="mc-pad mc-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!editable || !dirty || saving || stale) return;
-          if (tab === "capability" && !reason.trim())
-            return fail(m("reasonRequired"));
-          setSaving(true);
-          const err = await run(
-            tab === "profile"
-              ? {
-                  type: "profile",
-                  id: c.id,
-                  profile,
-                  groups,
-                  expected,
-                  expectedGroups,
-                }
-              : {
-                  type: "capability",
-                  id: c.id,
-                  settings,
-                  reason,
-                  expected: expected.settings,
-                },
-          );
-          setSaving(false);
-          fail(err);
-          if (!err) reset();
-        }}
-      >
-        <fieldset disabled={!editable || saving}>
-          {tab === "profile" ? (
-            <div className="mc-profile-layout">
-              <div className="mc-profile-editor">
-                <h2>
-                  <Building2 size={17} />
-                  {m("orgProfile")}
-                </h2>
-                <ProfileFields
-                  profile={profile}
-                  set={(v) => change(v)}
-                  groups={groups}
-                  setGroups={(v) => change(profile, v)}
-                />
-                {person?.org === platform &&
-                  !can(data, id, "customer_groups.manage") && (
-                    <p>
-                      {m("group")}　
-                      {groups
-                        .filter((g) => person.all || person.groups.includes(g))
-                        .map((g) => data.groups.find((x) => x.id === g)?.name)
-                        .join("、") || "—"}
-                    </p>
-                  )}
-              </div>
-              <aside className="mc-ownership">
-                <h2>
-                  <Network size={17} />
-                  {m("operatingTeam")}
-                </h2>
-                <dl className="mg-facts">
-                  {[
-                    [
-                      m("partner"),
-                      agencies
-                        .map((a) => a.name + " · " + (a.until || m("noExpiry")))
-                        .join("、") || m("direct"),
-                    ],
-                    [
-                      m("origin"),
-                      m(c.origin === "self" ? "originSelf" : "originAdmin"),
-                    ],
-                    [m("operators"), staff],
-                    [m("createdAt"), time(c.created)],
-                  ].map(([k, v]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </aside>
-            </div>
-          ) : (
-            <>
-              <div className="mc-business">
-                <fieldset>
-                  <legend>{m("channels")}</legend>
-                  <Checks
-                    items={customerChannels.map((id) => ({ id, name: id }))}
-                    ids={settings.channels}
-                    change={(channels) => patch({ channels })}
-                  />
-                  {!settings.channels.length && (
-                    <small role="status">{m("platformOff")}</small>
-                  )}
-                </fieldset>
-                <div>
-                  <label className="mg-switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={settings.obs}
-                      onChange={(e) => patch({ obs: e.target.checked })}
-                    />
-                    {m("obsOn")}
-                  </label>
-                  <small>{m("allowObsHint")}</small>
-                </div>
-              </div>
-              <RecoveryPreview
-                customer={c}
-                strategy={settings.strategy}
-                change={(strategy) => patch({ strategy })}
-              />
-              {editable && (
-                <label>
-                  {m("reason")} *
-                  <Input
-                    required
-                    value={reason}
-                    onChange={(e) =>
-                      change(profile, groups, settings, e.target.value)
-                    }
-                  />
-                </label>
+    <form
+      className="mc-pad mc-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!editable || !dirty || saving || stale) return;
+        setSaving(true);
+        const err = await run({
+          type: "profile",
+          id: c.id,
+          profile,
+          groups,
+          agency: canAssignAgency ? agency : undefined,
+          expected,
+          expectedGroups,
+          expectedAgency: canAssignAgency ? expectedAgency : undefined,
+        });
+        setSaving(false);
+        fail(err);
+        if (!err) reset();
+      }}
+    >
+      <fieldset disabled={!editable || saving}>
+        <div className="mc-profile-layout">
+          <div className="mc-profile-editor">
+            <h2>
+              <Building2 size={17} />
+              {m("orgProfile")}
+            </h2>
+            <ProfileFields
+              profile={profile}
+              set={(v) => change(v)}
+              groups={groups}
+              setGroups={(v) => change(profile, v)}
+              agency={canAssignAgency ? agency : undefined}
+              setAgency={
+                canAssignAgency
+                  ? (v) => change(profile, groups, v)
+                  : undefined
+              }
+            />
+            {person?.org === platform &&
+              !can(data, id, "customer_groups.manage") && (
+                <p>
+                  {m("group")}　
+                  {groups
+                    .filter((g) => person.all || person.groups.includes(g))
+                    .map((g) => data.groups.find((x) => x.id === g)?.name)
+                    .join("、") || "—"}
+                </p>
               )}
+          </div>
+          <aside className="mc-ownership">
+            <h2>
+              <Network size={17} />
+              {m("operatingTeam")}
+            </h2>
+            <dl className="mg-facts">
+              {[
+                [
+                  m("partner"),
+                  agencies[0]
+                    ? agencies[0].name + " · " + (agencies[0].until || m("noExpiry"))
+                    : m("direct"),
+                ],
+                [
+                  m("origin"),
+                  m(c.origin === "self" ? "originSelf" : "originAdmin"),
+                ],
+                [m("operators"), staff],
+                [m("createdAt"), time(c.created)],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </aside>
+        </div>
+      </fieldset>
+      {(editable || dirty) && (
+        <div className="mc-save" data-dirty={dirty}>
+          {dirty && (
+            <>
+              <span role={stale || error || !editable ? "alert" : "status"}>
+                {!editable
+                  ? m("denied")
+                  : stale
+                    ? m("stale")
+                    : error || m("unsavedNote")}
+              </span>
+              <Button
+                type="button"
+                disabled={saving}
+                variant="outline"
+                onClick={reset}
+              >
+                {m(stale ? "refreshDraft" : "revertEdit")}
+              </Button>
             </>
           )}
-        </fieldset>
-        {(editable || dirty) && (
-          <div className="mc-save" data-dirty={dirty}>
-            {dirty && (
-              <>
-                <span role={stale || error || !editable ? "alert" : "status"}>
-                  {!editable
-                    ? m("denied")
-                    : stale
-                      ? m("stale")
-                      : error ||
-                        (tab === "capability"
-                          ? changes
-                            ? m("changedFields", { n: changes })
-                            : m("noDraftDiff")
-                          : m("unsavedNote"))}
-                </span>
-                <Button
-                  type="button"
-                  disabled={saving}
-                  variant="outline"
-                  onClick={reset}
-                >
-                  {m(stale ? "refreshDraft" : "revertEdit")}
-                </Button>
-              </>
-            )}
-            {editable && (
-              <Button
-                type="submit"
-                disabled={
-                  saving ||
-                  !dirty ||
-                  stale ||
-                  (tab === "capability" && !changes)
-                }
-              >
-                {m(saving ? "savingNow" : "save")}
-              </Button>
-            )}
-          </div>
-        )}
-      </form>
-      {tab === "capability" && <LimitPanel org={c.id} />}
-    </>
+          {editable && (
+            <Button
+              type="submit"
+              disabled={saving || !dirty || stale}
+            >
+              {m(saving ? "savingNow" : "save")}
+            </Button>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
 export function MemberTable({ c }: { c: CustomerAccount }) {

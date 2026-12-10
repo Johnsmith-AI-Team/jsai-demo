@@ -27,7 +27,6 @@ export const operations = {
   customers: [
     "create",
     "edit",
-    "capability",
     "toggle_status",
     "operate_workspace",
     "emergency_handover",
@@ -42,6 +41,7 @@ export const operations = {
   anchors: ["manage", "review"],
   safety: ["rules_manage", "ban_manage", "global_ban", "export"],
   templates: ["manage"],
+  system_config: ["manage"],
 } as const;
 export const sections = [
   "customers",
@@ -69,22 +69,37 @@ export const reserved: Permission[] = [
   "safety.export",
   "safety.global_ban",
 ];
-export const agencyPermissions: Permission[] = [
-  "customers.view",
-  "customers.edit",
-  "customers.capability",
-  "customers.operate_workspace",
-  "agencies.view",
-  "resources.view",
-  "resources.allocate",
-  "staff.view",
-  "staff.manage",
-  "roles.view",
-  "roles.manage",
-  "audit.view",
-  "voices.view",
-  "anchors.view",
-];
+export type AgencyTier = "basic" | "channel";
+export const agencyTiers: Record<AgencyTier, Permission[]> = {
+  basic: [
+    "customers.view",
+    "customers.edit",
+    "customers.operate_workspace",
+    "agencies.view",
+    "resources.view",
+    "resources.allocate",
+    "staff.view",
+    "staff.manage",
+    "audit.view",
+    "voices.view",
+    "anchors.view",
+  ],
+  channel: [
+    "customers.view",
+    "customers.create",
+    "customers.edit",
+    "customers.operate_workspace",
+    "agencies.view",
+    "resources.view",
+    "resources.allocate",
+    "staff.view",
+    "staff.manage",
+    "audit.view",
+    "voices.view",
+    "anchors.view",
+  ],
+};
+export const agencyPermissions: Permission[] = [...agencyTiers.channel];
 export function changePermission(
   list: Permission[],
   key: Permission,
@@ -120,6 +135,8 @@ export type Agency = {
   id: string;
   name: string;
   enabled: boolean;
+  consoleAccess?: boolean;
+  tier?: AgencyTier;
   ids: string[];
   permissions: Permission[];
   until: string;
@@ -128,6 +145,7 @@ export type Agency = {
 };
 export type Group = {
   id: string;
+  ownerOrgId?: string;
   name: string;
   description: string;
   ids: string[];
@@ -136,11 +154,28 @@ export type Group = {
 export type Profile = {
   name: string;
   country: string;
+  countries?: string[];
   lang: string;
+  langs?: string[];
   zone: string;
   industry: string;
   currency: string;
   note: string;
+};
+export type PlatformChannelConfig = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  countries: string[];
+  publicScreen: boolean;
+  privateMessage: boolean;
+  maxReplyChars: number;
+  maxSellingPointsChars: number;
+};
+export type SystemConfigData = {
+  enterpriseDomains: string[];
+  enforceEnterpriseDomain: boolean;
+  channels: PlatformChannelConfig[];
 };
 export type Capability = { channels: string[]; obs: boolean; strategy: string };
 export type Member = {
@@ -169,11 +204,14 @@ export type CustomerAccount = Profile & {
   shops: {
     name: string;
     channel: string;
+    country?: string;
+    currency?: string;
     id: string;
     until: string;
     sync: string;
     detached: boolean;
   }[];
+  serviceExpiresAt?: string;
   settings: Capability;
   products: { name: string; sku?:string; script: string; image?: string }[];
 };
@@ -198,6 +236,7 @@ export type AccessData = {
   safety: SafetyData;
   voices: VoiceData;
   anchors: AnchorData;
+  systemConfig: SystemConfigData;
   customers: CustomerAccount[];
   groups: Group[];
   roles: Role[];
@@ -208,6 +247,37 @@ export type AccessData = {
   log: Entry[];
   blocked: string[];
 };
+export const defaultSystemConfig = (): SystemConfigData => ({
+  enterpriseDomains: ["johnsmith.ai"],
+  enforceEnterpriseDomain: false,
+  channels: [
+    {
+      id: "Shopee",
+      name: "Shopee Live",
+      enabled: true,
+      countries: ["SG", "MY", "TH", "ID", "PH", "VN"],
+      publicScreen: true,
+      privateMessage: false,
+      maxReplyChars: 150,
+      maxSellingPointsChars: 600,
+    },
+    {
+      id: "TikTok",
+      name: "TikTok Shop",
+      enabled: true,
+      countries: ["SG", "MY", "TH", "ID", "PH", "VN", "US"],
+      publicScreen: true,
+      privateMessage: true,
+      maxReplyChars: 150,
+      maxSellingPointsChars: 500,
+    },
+  ],
+});
+export function isEnterpriseEmail(s: AccessData, email: string) {
+  const domain = email.trim().toLowerCase().split("@")[1] ?? "";
+  const allowed = s.systemConfig?.enterpriseDomains ?? ["johnsmith.ai"];
+  return !allowed.length || allowed.includes(domain);
+}
 const invitation = (email: string, at: string, token: string) => ({
   token,
   email: email.toLowerCase().trim(),
@@ -217,7 +287,6 @@ const operator: Permission[] = [
   "templates.view", "templates.manage",
   "customers.view",
   "customers.edit",
-  "customers.capability",
   "customers.operate_workspace",
   "safety.view",
   "safety.ban_manage",
@@ -307,6 +376,8 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
         "roles.view",
         "roles.manage",
         "audit.view",
+        "system_config.view",
+        "system_config.manage",
       ],
     },
     {
@@ -467,19 +538,25 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
     ),
     person("platform-observer", "顾宁", "observer", "readonly", platform, [], [], true),
   ];
-  const agencies: Agency[] = [aurora, north].map((id, i) => ({
-    id,
-    name: i ? "北辰服务商" : "极光代运营",
-    enabled: true,
-    ids: customers.filter((c) => c.agencyId === id).map((c) => c.id),
-    permissions: [...agencyPermissions],
-    until: i ? date(60) : "",
-    modes: i ? ["managed"] : ["managed", "resale"],
-    memo: "",
-  }));
+  const agencies: Agency[] = [aurora, north].map((id, i) => {
+    const tier: AgencyTier = i ? "basic" : "channel";
+    return {
+      id,
+      name: i ? "北辰服务商" : "极光代运营",
+      enabled: true,
+      consoleAccess: true,
+      tier,
+      ids: customers.filter((c) => c.agencyId === id).map((c) => c.id),
+      permissions: [...agencyTiers[tier]],
+      until: i ? date(60) : "",
+      modes: i ? ["managed"] : ["managed", "resale"],
+      memo: "",
+    };
+  });
   const groups: Group[] = [
     {
       id: "beauty",
+      ownerOrgId: platform,
       name: "东南亚美妆大客组",
       description: "SG · MY · TH",
       ids: ["C-001", "C-002", "C-008"],
@@ -487,6 +564,7 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
     },
     {
       id: "sg",
+      ownerOrgId: platform,
       name: "新加坡 Shopee 重点组",
       description: "Shopee · SG",
       ids: ["C-001", "C-005"],
@@ -494,6 +572,7 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
     },
     {
       id: "night",
+      ownerOrgId: platform,
       name: "夜班值守保障组",
       description: "22:00 – 06:00 UTC+8",
       ids: ["C-002", "C-007", "C-009"],
@@ -505,6 +584,7 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
     safety: seedSafety(Date.parse(at)),
     voices: seedVoices(),
     anchors: anchorSeed(),
+    systemConfig: defaultSystemConfig(),
     roles,
     people,
     agencies,
@@ -564,13 +644,18 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
       email = i === 0 ? "ops.a@demo.local" : "owner" + (i + 1) + "@demo.local",
       live = c.liveStatus === "live" ? (i === 0 ? 2 : 1) : 0;
     const [country, lang, zone, currency] = customerMarkets[i]!;
+    const countries = i === 0 ? ["SG", "MY", "TH"] : i === 1 ? ["MY", "SG"] : [country];
+    const langs = i === 0 ? ["en", "th", "zh"] : i === 1 ? ["ms", "en"] : [lang];
     const created = dateFrom(at, -60 + i);
+    const serviceDays = i === 1 ? 4 : i === 2 ? -2 : 45 + i;
     s.customers.push({
       id,
       origin: i === 5 ? "self" : "admin",
       name: c.name,
       country,
+      countries,
       lang,
+      langs,
       zone,
       currency,
       industry: c.industryKey,
@@ -580,6 +665,7 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
       voided: false,
       used: !!live,
       hadRights: ![5, 6].includes(i),
+      serviceExpiresAt: ![5, 6].includes(i) ? date(serviceDays) : "",
       live,
       streams: Array(live).fill(platform),
       created,
@@ -602,14 +688,20 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
             },
           ],
       ...(pending ? { invite: invitation(email, at, "seed-" + id) } : {}),
-      shops: customerChannels.map((channel, j) => ({
-        channel,
-        id: country + "-" + (730200 + i * 10 + j),
-        name: c.name + " · " + country + (j ? " Live" : " Mall"),
-        until: date(j ? 30 : i % 4 === 0 ? 3 : i === 2 ? -2 : 80),
-        sync: dateFrom(at, -1),
-        detached: i === 7 && !!j,
-      })),
+      shops: customerChannels.map((channel, j) => {
+        const shopCountry = i === 0 && j === 1 ? "TH" : country;
+        const shopCurrency = i === 0 && j === 1 ? "THB" : currency;
+        return {
+          channel,
+          country: shopCountry,
+          currency: shopCurrency,
+          id: shopCountry + "-" + (730200 + i * 10 + j),
+          name: c.name + " · " + shopCountry + (j ? " Live" : " Mall"),
+          until: date(j ? 30 : i % 4 === 0 ? 3 : i === 2 ? -2 : 80),
+          sync: dateFrom(at, -1),
+          detached: i === 7 && !!j,
+        };
+      }),
       settings: {
         channels: [...customerChannels],
         obs: i % 2 === 0,
@@ -644,21 +736,34 @@ export function seedAccess(at = new Date().toISOString()): AccessData {
       );
   });
   provision("C-001", [1, 300, 1, 0], 25, aurora);
-  for (const actor of [people[2]!, people[10]!])
-    s.log.push({
-      id: actor.id,
+  s.log.push(
+    {
+      id: "seed-audit-agency",
       at: dateFrom(at, -1),
-      actor: actor.id,
-      actorName: actor.name,
-      org: actor.org,
-      action: "prepare",
-      target: "C-001",
-      before: [],
-      after: ["SG-730200"],
-      reason: "",
+      actor: "platform-admin",
+      actorName: "陈知远",
+      org: platform,
+      action: "agency",
+      target: aurora,
+      before: ["tierBasic"],
+      after: ["tierChannel", "enabled"],
+      reason: "开通渠道新建客户权限档位",
       result: "success",
-      web: true,
-    });
+    },
+    {
+      id: "seed-audit-expiry",
+      at: dateFrom(at, -2),
+      actor: "platform-manager",
+      actorName: "许嘉",
+      org: platform,
+      action: "serviceExpiry",
+      target: "C-001",
+      before: [date(30)],
+      after: [date(45)],
+      reason: "大促续签服务有效期",
+      result: "success",
+    },
+  );
   seedRequests(s);
   populate(s, Date.parse(at));
   return s;
@@ -670,7 +775,12 @@ export function activePerson(s: AccessData, id: string, date?: string) {
   return p?.status === "active" &&
     !s.blocked.includes(p.email) &&
     (p.org === platform ||
-      s.agencies.some((a) => a.id === p.org && agencyOn(a, date)))
+      s.agencies.some(
+        (a) =>
+          a.id === p.org &&
+          agencyOn(a, date) &&
+          a.consoleAccess !== false,
+      ))
     ? p
     : undefined;
 }
@@ -722,9 +832,16 @@ export function can(
   ) as Permission;
   if (p.org !== platform && /^(voices|anchors)\.(review|manage)$/.test(key))
     return false;
-  if ((key.startsWith("safety.") || key.startsWith("templates.")) && p.org !== platform) return false;
+  if (
+    (key.startsWith("safety.") ||
+      key.startsWith("templates.") ||
+      key.startsWith("system_config.")) &&
+    p.org !== platform
+  )
+    return false;
   if (reserved.includes(key) && p.role !== "super") return false;
-  if (key.startsWith("customer_groups.") && !p.all) return false;
+  if (key.startsWith("customer_groups.") && (!p.all || p.org !== platform))
+    return false;
   const role = s.roles.find((r) => r.id === p.role && r.org === p.org);
   return (
     !!role?.permissions.includes(key) &&
@@ -841,6 +958,7 @@ export function scopedLog(s: AccessData, id: string, now = new Date()) {
   const ids = scopeIds(s, id);
   return s.log.filter(
     (e) =>
+      (!e.web || e.action !== "prepare") &&
       Date.parse(e.at) > since.getTime() &&
       (p.org === platform || e.org === p.org) &&
       ((p.org === platform && p.all) ||
@@ -908,15 +1026,22 @@ export type Command =
       id: string;
       profile: Profile;
       groups: string[];
+      agency?: string;
       expected: CustomerAccount;
       expectedGroups: string[];
+      expectedAgency?: string;
     }
   | {
-      type: "capability";
+      type: "serviceExpiry";
       id: string;
-      settings: Capability;
+      until: string;
       reason: string;
-      expected: Capability;
+      expected?: string;
+    }
+  | {
+      type: "systemConfig";
+      config: SystemConfigData;
+      reason: string;
     }
   | {
       type: "disable" | "restore" | "void";
@@ -997,12 +1122,32 @@ export const groupIds = (s: AccessData, id: string) =>
 export const profileOf = ({
   name,
   country,
+  countries,
   lang,
+  langs,
   zone,
   industry,
   currency,
   note,
-}: Profile) => ({ name, country, lang, zone, industry, currency, note });
+}: Profile): Profile => {
+  const nextCountries = [
+    ...new Set((countries ?? (country ? [country] : [])).filter(Boolean)),
+  ];
+  const nextLangs = [
+    ...new Set((langs ?? (lang ? [lang] : [])).filter(Boolean)),
+  ];
+  return {
+    name,
+    country: nextCountries[0] ?? "",
+    countries: nextCountries,
+    lang: nextLangs[0] ?? "",
+    langs: nextLangs,
+    zone: zone || "UTC",
+    industry,
+    currency,
+    note,
+  };
+};
 export const toggle = (list: string[], id: string, on: boolean) =>
   on ? [...new Set([...list, id])] : list.filter((x) => x !== id);
 export function lastAdmin(s: AccessData, p: Person) {
@@ -1026,8 +1171,16 @@ export function roleMembers(s: AccessData, r: Role) {
     .sort();
 }
 function profileLog(v: Profile, groups: string[], internal: boolean) {
-  const { note, ...fields } = v;
-  return [...Object.values(fields), ...(internal ? [note, ...groups] : [])];
+  const { note, countries, langs, ...fields } = v;
+  return [
+    fields.name,
+    ...(countries ?? []),
+    ...(langs ?? []),
+    fields.zone,
+    fields.industry,
+    fields.currency,
+    ...(internal ? [note, ...groups] : []),
+  ];
 }
 function redact(text: string) {
   return text
@@ -1461,22 +1614,16 @@ export function applyAccess(
       (!create && (!c || c.disabled))
     )
       return reject();
-    if (
-      !validName(profile.name) ||
-      !profile.lang ||
-      !profile.zone ||
-      !profile.country ||
-      profile.note.length > 500
-    )
+    if (!validName(profile.name) || profile.note.length > 500)
       return reject("invalidFields");
     if (create) {
       if (s.blocked.includes(cmd.email.trim().toLowerCase()))
         return reject("blockedAddress");
+      const targetAgency = internal ? cmd.agency : p.org;
       if (
-        !internal ||
         !emailOK(cmd.email) ||
-        (cmd.agency &&
-          !s.agencies.some((a) => a.id === cmd.agency && agencyOn(a))) ||
+        (targetAgency &&
+          !s.agencies.some((a) => a.id === targetAgency && agencyOn(a))) ||
         (cmd.assign &&
           (!allowed("staff.manage") || !allowed("customers.operate_workspace")))
       )
@@ -1491,6 +1638,7 @@ export function applyAccess(
         used: false,
         hadRights: false,
         voided: false,
+        serviceExpiresAt: "",
         live: 0,
         streams: [],
         created: at,
@@ -1498,23 +1646,48 @@ export function applyAccess(
         invite: invitation(cmd.email, at, eventId + "-invite"),
         shops: [],
         settings: {
-          channels: ["Shopee"],
+          channels: [...customerChannels],
           obs: false,
           strategy: "resumeProduct",
         },
         products: [],
       });
-      if (cmd.agency)
-        next.agencies.find((a) => a.id === cmd.agency)!.ids.push(id);
+      if (targetAgency)
+        next.agencies.find((a) => a.id === targetAgency)!.ids.push(id);
       if (cmd.assign) next.people.find((x) => x.id === actor)!.ids.push(id);
       entry.target = id;
     } else if (c) {
+      const currentAgency =
+        s.agencies.find((a) => a.ids.includes(c.id))?.id ?? "";
       if (
         !equal(profileOf(c), profileOf(cmd.expected)) ||
-        !equal(groupIds(s, c.id), cmd.expectedGroups)
+        !equal(groupIds(s, c.id), cmd.expectedGroups) ||
+        (cmd.expectedAgency !== undefined &&
+          currentAgency !== cmd.expectedAgency)
       )
         return reject("stale");
       if (!internal && profile.note !== c.note) return reject();
+      if (
+        cmd.agency !== undefined &&
+        cmd.agency !== currentAgency
+      ) {
+        if (
+          !internal ||
+          !allowed("agencies.manage") ||
+          (cmd.agency &&
+            !s.agencies.some((a) => a.id === cmd.agency && agencyOn(a)))
+        )
+          return reject();
+        for (const a of next.agencies) {
+          if (a.ids.includes(c.id) && a.id !== cmd.agency) {
+            a.ids = a.ids.filter((x) => x !== c.id);
+            for (const staff of next.people.filter((x) => x.org === a.id))
+              staff.ids = staff.ids.filter((x) => x !== c.id);
+          }
+          if (cmd.agency && a.id === cmd.agency && !a.ids.includes(c.id))
+            a.ids.push(c.id);
+        }
+      }
       entry.before = profileLog(profileOf(c), groupIds(s, c.id), internal);
       Object.assign(c, profile);
     }
@@ -1531,26 +1704,73 @@ export function applyAccess(
         }
     }
     entry.after = profileLog(profile, cmd.groups, internal);
-  } else if (cmd.type === "capability") {
-    if (!c || c.disabled || !allowed("customers.capability") || !entry.reason)
+  } else if (cmd.type === "serviceExpiry") {
+    if (!c || c.disabled || !allowed("customers.edit") || !entry.reason)
       return reject();
-    if (!equal(c.settings, cmd.expected)) return reject("stale");
+    if (cmd.expected !== undefined && (c.serviceExpiresAt ?? "") !== cmd.expected)
+      return reject("stale");
+    if (!cmd.until || !validDate(cmd.until) || !current(cmd.until, date))
+      return reject("invalidFields");
+    entry.before = [c.serviceExpiresAt || "unopened"];
+    c.serviceExpiresAt = cmd.until;
+    c.hadRights = true;
+    const durationLot = next.lots.find(
+      (l) =>
+        l.org === c.id &&
+        l.kind === "live_duration" &&
+        l.from === platform &&
+        l.left > 0,
+    );
+    if (durationLot) durationLot.until = cmd.until;
+    else
+      next.lots.push({
+        org: c.id,
+        from: platform,
+        kind: "live_duration",
+        left: 600,
+        until: cmd.until,
+        at,
+      });
+    if (!balance(next, c.id, "live_concurrency", undefined, date))
+      next.lots.push({
+        org: c.id,
+        from: platform,
+        kind: "live_concurrency",
+        left: 1,
+        until: "",
+        at,
+      });
+    entry.after = [cmd.until];
+  } else if (cmd.type === "systemConfig") {
+    if (!internal || !allowed("system_config.manage") || !entry.reason)
+      return reject();
+    const cfg = cmd.config;
     if (
-      !["resumeProduct", "nextProduct", "defaultScene"].includes(
-        cmd.settings.strategy,
-      ) ||
-      new Set(cmd.settings.channels).size !== cmd.settings.channels.length ||
-      !cmd.settings.channels.every((k) => customerChannels.includes(k))
+      !Array.isArray(cfg.enterpriseDomains) ||
+      !Array.isArray(cfg.channels) ||
+      cfg.channels.some(
+        (ch) =>
+          !ch.name.trim() ||
+          ch.maxReplyChars < 10 ||
+          ch.maxReplyChars > 2000 ||
+          ch.maxSellingPointsChars < 50 ||
+          ch.maxSellingPointsChars > 5000,
+      )
     )
       return reject("invalidFields");
-    const values = (x: Capability) => [
-      ...x.channels,
-      x.obs ? "obsOn" : "obsOff",
-      x.strategy,
-    ];
-    entry.before = values(c.settings);
-    c.settings = cmd.settings;
-    entry.after = values(c.settings);
+    entry.target = platform;
+    entry.before = [JSON.stringify(s.systemConfig)];
+    next.systemConfig = structuredClone({
+      ...cfg,
+      enterpriseDomains: [
+        ...new Set(
+          cfg.enterpriseDomains
+            .map((d) => d.trim().toLowerCase().replace(/^@/, ""))
+            .filter(Boolean),
+        ),
+      ],
+    });
+    entry.after = [JSON.stringify(next.systemConfig)];
   } else if (
     cmd.type === "disable" ||
     cmd.type === "restore" ||
@@ -1689,7 +1909,12 @@ export function applyAccess(
         return reject("invalidFields");
       if (s.groups.some((x) => x.id !== g.id && x.name === g.name.trim()))
         return reject("duplicateGroup");
-      const value = { ...g, name: g.name.trim(), updated: at };
+      const value = {
+        ...g,
+        ownerOrgId: p.org,
+        name: g.name.trim(),
+        updated: at,
+      };
       if (old) Object.assign(old, value);
       else next.groups.push(value);
       entry.after = [value.name, g.description, ...g.ids];
@@ -1897,9 +2122,11 @@ export function applyAccess(
     const r = cmd.role,
       old = next.roles.find((x) => x.id === r.id && x.org === r.org);
     if (
+      !internal ||
       !allowed("roles.manage") ||
       r.org !== p.org ||
-      ["super", "admin", "agencyManager"].includes(r.id) ||
+      ["super", "agencyManager", "agencyStaff"].includes(r.id) ||
+      (r.id === "admin" && !superUser) ||
       !validName(r.label, 40)
     )
       return reject();
@@ -1946,12 +2173,18 @@ export function applyAccess(
       entry.after = [r.label, ...r.permissions];
     }
   } else if (cmd.type === "agency") {
-    const a = cmd.agency,
-      old = next.agencies.find((x) => x.id === a.id);
+    const tier: AgencyTier = cmd.agency.tier === "channel" ? "channel" : "basic";
+    const consoleAccess = cmd.agency.consoleAccess !== false;
+    const a: Agency = {
+      ...cmd.agency,
+      tier,
+      consoleAccess,
+      permissions: consoleAccess ? [...agencyTiers[tier]] : [],
+    };
+    const old = next.agencies.find((x) => x.id === a.id);
     if (
       !internal ||
       !allowed("agencies.manage") ||
-      !validPermissions(a.permissions, agencyPermissions) ||
       a.ids.some(
         (k) =>
           !scope.includes(k) ||
@@ -1960,6 +2193,12 @@ export function applyAccess(
       )
     )
       return reject();
+    if (
+      a.ids.some((k) =>
+        s.agencies.some((other) => other.id !== a.id && other.ids.includes(k)),
+      )
+    )
+      return reject("boundCustomer");
     if (!equal(old, cmd.expected)) return reject("stale");
     if (!validName(a.name) || !validDate(a.until) || !a.modes.length)
       return reject("invalidFields");
@@ -1976,10 +2215,11 @@ export function applyAccess(
     const values = (x: Agency) => [
       x.name,
       x.enabled ? "enabled" : "disabled",
+      x.consoleAccess !== false ? "consoleOn" : "consoleOff",
+      x.tier === "channel" ? "tierChannel" : "tierBasic",
       x.until,
       ...x.modes,
       ...x.ids,
-      ...x.permissions,
       x.memo,
     ];
     entry.target = a.id;

@@ -353,8 +353,74 @@ it("stale confirmations do not reverse a disable, pin or lip-mode change made by
   const feature = h.config.faceFeatureId;
   expect(publicAction(s, id, h.id, lip)).toBe("stale");
   expect(h.config.faceFeatureId).toBe(feature);
-  a.live = 0;
   const cloneLip = { op: "lip" as const, expected: a.config.commonLip };
   expect(adminAction(s, id, a.id, "", cloneLip)).toBeNull();
   expect(adminAction(s, id, a.id, "", cloneLip)).toBe("stale");
+});
+
+it("supports two-stage public anchor creation with auto-derived orientation and allows live lip-sync switching", () => {
+  const s = seedAccess();
+  // Live public anchor & live clone anchor can switch lip mode (takes effect next show)
+  const livePub = s.anchors.public[0]!;
+  expect(livePub.live).toBeGreaterThan(0);
+  expect(
+    publicAction(s, id, livePub.id, {
+      op: "lip",
+      expected: livePub.config.commonLip,
+    }),
+  ).toBeNull();
+  const liveClone = s.anchors.clones.find((c) => c.id === "CA-001")!;
+  expect(liveClone.live).toBeGreaterThan(0);
+  expect(
+    adminAction(s, id, liveClone.id, "", {
+      op: "lip",
+      expected: liveClone.config.commonLip,
+    }),
+  ).toBeNull();
+
+  // Stage 1: minimal video creation without regions/description auto-derives landscape orientation
+  const main = { ...makeClip("wide-main.mp4", 185), width: 1920, height: 1080 };
+  const draft = structuredClone(s.anchors.public[0]!);
+  draft.name = { en: "Kiki", zh: "", ja: "" };
+  draft.description = { en: "", zh: "", ja: "" };
+  draft.regions = [];
+  draft.categories = [];
+  draft.styles = [];
+  draft.cover = "";
+  draft.preview = "";
+  draft.method = "video";
+  draft.multi = false;
+  draft.clips = [main];
+  draft.common = main.id;
+  draft.config.main = main.id;
+  draft.orientation = "portrait";
+  expect(publicAction(s, id, "", { op: "create", value: draft })).toBeNull();
+  const created = s.anchors.public[0]!;
+  expect(created.name).toEqual({ en: "Kiki", zh: "Kiki", ja: "Kiki" });
+  expect(created.orientation).toBe("landscape");
+  expect(created.publish).toBe("unpublished");
+
+  // Stage 2: edit framingMeta + internalNote + cover/preview (no description required) then publish
+  advanceAnchors(s, Date.now() + 4000);
+  advanceAnchors(s, Date.now() + 9000);
+  expect(created.ready).toBe("ready");
+  expect(
+    publicAction(s, id, created.id, {
+      op: "edit",
+      meta: {
+        ...created,
+        internalNote: "横屏大屏专用",
+        framingMeta: {
+          framingType: "full_body",
+          personBbox: { x: 0.25, y: 0.08, w: 0.5, h: 0.9 },
+        },
+        regions: ["SG"],
+        cover: "host.jpg",
+        preview: "preview.mp4",
+      },
+    }),
+  ).toBeNull();
+  expect(created.internalNote).toBe("横屏大屏专用");
+  expect(created.framingMeta?.framingType).toBe("full_body");
+  expect(publicAction(s, id, created.id, { op: "publish" })).toBeNull();
 });

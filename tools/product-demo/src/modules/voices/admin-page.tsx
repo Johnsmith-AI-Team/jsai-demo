@@ -35,6 +35,7 @@ import {
   Badge,
   Back,
   MoreFilters,
+  Pager,
   TrainingSteps,
   Tabs,
   Timeline,
@@ -403,7 +404,9 @@ export function AdminReviews() {
   const [alerts, showAlerts] = useState(false),
     [selectedFilters, set] = useState<Record<string, string>>({}),
     [start, setStart] = useState(""),
-    [end, setEnd] = useState("");
+    [end, setEnd] = useState(""),
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(20);
   const tab = q.get("tab") === "all" ? "all" : "todo";
   const messages = operationsAlerts(data, id);
   const todo = reviewRows(data, id, true),
@@ -419,11 +422,15 @@ export function AdminReviews() {
   const back = () => update({ request: null }),
     open = (id: string) => update({ request: id });
   const filters = dict.activeFilters(selectedFilters);
-  const put = (k: string, v: string) => set({ ...filters, [k]: v }),
+  const put = (k: string, v: string) => {
+      set({ ...filters, [k]: v });
+      setPage(1);
+    },
     reset = () => {
       set({});
       setStart("");
       setEnd("");
+      setPage(1);
     };
   const agency = (org: string) =>
     data.agencies.find((a) => a.ids.includes(org));
@@ -443,6 +450,12 @@ export function AdminReviews() {
   });
   const rows = matching.filter(
     (x) => !filters.status || filters.status === x.status,
+  );
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
   );
   const eligible = rows.filter(
     (x) =>
@@ -654,7 +667,18 @@ export function AdminReviews() {
                           )}
                   </Filter>
                 ))}
-              <DateFilters {...{ start, setStart, end, setEnd }} />
+              <DateFilters
+                start={start}
+                setStart={(v) => {
+                  setStart(v);
+                  setPage(1);
+                }}
+                end={end}
+                setEnd={(v) => {
+                  setEnd(v);
+                  setPage(1);
+                }}
+              />
             </MoreFilters>
             {(start || end || Object.values(filters).some(Boolean)) && (
               <FilterSummary count={rows.length} clear={reset} />
@@ -674,7 +698,7 @@ export function AdminReviews() {
                 "updated",
                 "operations",
               ].map((k) => t(k))}
-              rows={rows.map((x) => ({
+              rows={pageRows.map((x) => ({
                 id: x.id,
                 open: () => open(x.id),
                 cells: [
@@ -722,6 +746,13 @@ export function AdminReviews() {
                   </button>,
                 ],
               }))}
+            />
+            <Pager
+              total={rows.length}
+              page={currentPage}
+              size={pageSize}
+              onPage={setPage}
+              onSize={setPageSize}
             />
           </div>
         </Panel>

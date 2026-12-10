@@ -816,3 +816,182 @@ tr[data-openable]:hover td {
     transition: none;
   }
 }
+
+.mg-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mg-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mc-option-blocked {
+  opacity: 0.65;
+}
+
+.mc-blocked-tag {
+  margin-inline-start: auto;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--warning);
+}
+
+.mc-perm-groups {
+  display: grid;
+  gap: 14px;
+}
+
+.mc-perm-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.mc-perm-group h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mc-perm-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.mc-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.mc-tier-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.mc-tier-card[data-selected="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--metric-tint) 45%, var(--surface));
+}
+
+.mc-tier-card strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mc-tier-card small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mc-warn-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
+  border-inline-start: 3px solid var(--warning);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+  font-size: 13px;
+}
+
+.mc-warn-box p {
+  margin: 0;
+}
+
+.mc-expiry-card {
+  display: grid;
+  gap: 12px;
+  margin: 16px 20px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.mc-expiry-head h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mc-expiry-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+
+.mc-expiry-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.mc-expiry-field {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  min-width: 190px;
+}
+
+.mc-sys-config {
+  display: grid;
+  gap: 16px;
+}
+
+.mc-channel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.mc-channel-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.mc-channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mc-channel-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mc-channel-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}

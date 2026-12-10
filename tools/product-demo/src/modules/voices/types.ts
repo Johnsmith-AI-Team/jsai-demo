@@ -1,6 +1,6 @@
 export type Lang = "zh" | "en" | "ja";
 export type Localized = { en: string; zh: string; ja: string };
-export type Dictionary = "languages" | "styles" | "regions";
+export type Dictionary = "languages" | "styles" | "accents" | "regions";
 export type Option = {
   code: string;
   name: Localized;
@@ -40,10 +40,16 @@ export type Sound = {
   provider: string;
   providerId: string;
 };
+export type PublicTrainFields = {
+  name: string;
+  gender: Gender;
+  lang: string;
+  clip?: Clip;
+};
 export type PublicFields = {
-  name: Localized;
-  description: Localized;
-  region: string;
+  name: string;
+  note: string;
+  accent: string;
   styles: string[];
   languages: string[];
   customers: string[];
@@ -57,7 +63,7 @@ export type PublicFields = {
 };
 export type PublicVoice = Sound &
   PublicFields & {
-    status: "pending" | "training" | "ready" | "failed";
+    status: "queued" | "training" | "ready" | "failed";
     publish: "published" | "unpublished" | "offline";
     reason?: string;
     error?: string;
@@ -139,8 +145,8 @@ export const system: Operator = {
 };
 export const previewLanguage = (s?: string): Lang =>
   s?.startsWith("zh") ? "zh" : s?.startsWith("ja") ? "ja" : "en";
-export const localized = (x: Localized, locale: string) =>
-  x[previewLanguage(locale)] || x.en;
+export const localized = (x: Localized | string, locale: string) =>
+  typeof x === "string" ? x : x[previewLanguage(locale)] || x.en;
 export const sampleClip = (lang: string, name = "studio-sample.wav"): Clip => ({
   name,
   sample: previewLanguage(lang),

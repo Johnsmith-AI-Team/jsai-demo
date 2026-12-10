@@ -74,10 +74,15 @@ export function visible(s: AccessData, v: PublicVoice, org: string) {
     includesCustomer(s, v, org)
   );
 }
-export function library(s: AccessData, w: Workspace) {
+export function library(
+  s: AccessData,
+  w: Workspace,
+  preferredLang?: string,
+) {
   const user = workspace(s, w);
   if (!user) return [];
-  const lang = user.customer.lang === "zh" ? "zh-CN" : user.customer.lang;
+  const orgLang = user.customer.lang === "zh" ? "zh-CN" : user.customer.lang;
+  const lang = preferredLang || orgLang;
   return s.voices.public
     .filter((v) => visible(s, v, w.org))
     .sort(

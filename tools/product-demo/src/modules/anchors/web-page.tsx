@@ -286,7 +286,7 @@ function HostLibrary({ w }: { w: Workspace }) {
               return (
                 <article className="an-card an-host-card" key={h.id}>
                   <button
-                    className="an-cover"
+                    className="an-cover an-hover-preview"
                     style={
                       h.poster
                         ? { backgroundImage: "url(" + h.poster + ")" }
@@ -299,9 +299,8 @@ function HostLibrary({ w }: { w: Workspace }) {
                       show("preview");
                     }}
                     disabled={!preview}
-                    aria-label={
-                      t("preview") + " · " + localized(h.name, locale)
-                    }
+                    title={t("hoverPreviewHint")}
+                    aria-label={t("preview") + " · " + h.name.en}
                   >
                     <span>
                       {t(h.multi ? "multi" : "single")} ·{" "}
@@ -317,7 +316,7 @@ function HostLibrary({ w }: { w: Workspace }) {
                         className="mg-link an-grow"
                         onClick={() => see(h)}
                       >
-                        {localized(h.name, locale)}
+                        {h.name.en}
                       </button>
                       <button
                         aria-label={t("star")}
@@ -346,6 +345,19 @@ function HostLibrary({ w }: { w: Workspace }) {
                       {t(h.config.gender)} · {h.regions.join(" / ")} ·{" "}
                       {t(h.config.mode === "scene" ? "fixed" : "transparent")}
                     </small>
+                    {(h.categories.length > 0 || h.styles.length > 0) && (
+                      <small>
+                        {[...h.categories, ...h.styles]
+                          .map((code) => {
+                            const tag = [
+                              ...s.anchors.categories,
+                              ...s.anchors.styles,
+                            ].find((x) => x.code === code);
+                            return tag ? localized(tag.name, locale) : code;
+                          })
+                          .join(" · ")}
+                      </small>
+                    )}
                     {voice && (
                       <small>
                         {t("voice")} · {localized(voice.name, locale)}
@@ -521,11 +533,27 @@ function HostLibrary({ w }: { w: Workspace }) {
       {view === "publicClips" && pub && (
         <DesignLayer
           kind="drawer"
-          title={localized(pub.name, locale)}
+          title={pub.name.en}
           close={() => show("")}
         >
           <div className="an-section an-stack scroll-area">
-            <p>{localized(pub.description, locale)}</p>
+            <small>{t("studioMultilingualPreviewHint")}</small>
+            <small>
+              {[
+                t(pub.config.gender),
+                t(pub.orientation),
+                t(pub.config.mode === "scene" ? "fixed" : "transparent"),
+                ...pub.regions,
+                ...pub.categories.map((code) => {
+                  const tag = s.anchors.categories.find((x) => x.code === code);
+                  return tag ? localized(tag.name, locale) : code;
+                }),
+                ...pub.styles.map((code) => {
+                  const tag = s.anchors.styles.find((x) => x.code === code);
+                  return tag ? localized(tag.name, locale) : code;
+                }),
+              ].join(" · ")}
+            </small>
             {pub.clips.filter(available).map((c) => (
               <div className="an-clip" key={c.id}>
                 <strong>{c.name}</strong>

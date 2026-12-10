@@ -40,10 +40,11 @@ import {
   changePublic,
   configure,
   savePublic,
+  trainPublic,
   testVoice,
   publishable,
 } from "./public-model";
-import { nextDeadline, quotaKey } from "./previews";
+import { nextDeadline, quotaKey, resolvePublicPlayback } from "./previews";
 const w = { source: "member", org: "C-001", email: "ops.a@demo.local" };
 const member = { ...w, email: "zhouyu0@demo.local" },
   ops = "platform-operator-a",
@@ -444,7 +445,6 @@ describe("scope and generation", () => {
       failures: 5,
       script: previous.script,
       src: previous.src,
-      speed: previous.speed,
     });
     expect(nextDeadline(data)).toBe(Infinity);
     expect(v.status).toBe("ready");
@@ -497,79 +497,128 @@ describe("scope and generation", () => {
   });
 });
 describe("public voices and dictionaries", () => {
-  const fields: PublicFields = {
-    name: { en: "Joy", ja: "", zh: "" },
-    description: { en: "Shopping", ja: "", zh: "" },
-    providerId: "demo_X",
-    region: "US",
-    gender: "female",
+  const trainInput = {
+    name: "Joy",
+    gender: "female" as const,
     lang: "en",
+    clip: sampleClip("en", "video.mp4"),
+  };
+  const stage2Patch = (
+    v: ReturnType<typeof seedAccess>["voices"]["public"][number],
+  ): PublicFields => ({
+    name: v.name,
+    note: "Internal promo note",
+    accent: "en_us",
+    gender: v.gender,
+    lang: v.lang,
     languages: ["en", "id"],
-    styles: [],
+    styles: ["energetic", "crisp"],
     groups: [],
     customers: [],
     limited: false,
     weight: 20,
-  };
-  it("rejects stale edits even within a millisecond and enforces unique references", () => {
-    const s = seedAccess();
-    for (const patch of [
-      { languages: ["en", "en"] },
-      { styles: ["a", "a"] },
-      { limited: true, customers: [w.org, w.org] },
-    ])
-      expect(savePublic(s, admin, { ...fields, ...patch })).toBe(
-        "invalidFields",
-      );
-    const custom = s.voices.requests.find((r) => r.providerId)!;
-    expect(
-      savePublic(s, admin, { ...fields, providerId: custom.providerId }),
-    ).toBe("duplicateId");
-    expect(
-      savePublic(s, admin, fields, undefined, undefined, false, now),
-    ).toBeNull();
-    const v = s.voices.public[0]!,
-      old = structuredClone(v);
-    expect(
-      savePublic(
-        s,
-        admin,
-        { ...fields, weight: 3 },
-        old,
-        undefined,
-        false,
-        now,
-      ),
-    ).toBeNull();
-    expect(savePublic(s, admin, fields, old, undefined, false, now)).toBe(
-      "stale",
-    );
-    expect(changePublic(s, admin, old, "remove")).toBe("stale");
-    expect(v.weight).toBe(3);
+    clip: v.clip,
+    providerId: v.providerId,
   });
-  it("validates the ID, gates publication, preserves cached languages and prohibits deletion after delisting", () => {
+
+  it("trains public voices from clip in stage 1 and completes stage 2 publishing", () => {
     const s = seedAccess();
+    expect(trainPublic(s, agency, trainInput, false, now)).toBe("forbidden");
     expect(
-      savePublic(s, admin, { ...fields, providerId: "invalid" }),
-    ).toBeNull();
+      trainPublic(s, admin, { ...trainInput, name: " \u200B " }, false, now),
+    ).toBe("missingName");
+    expect(
+      trainPublic(s, admin, { ...trainInput, clip: undefined }, false, now),
+    ).toBe("missingFile");
+    expect(trainPublic(s, admin, trainInput, false, now)).toBeNull();
     const v = s.voices.public[0]!;
-    advance(s, Date.now() + 5000);
-    expect(v.status).toBe("failed");
-    expect(changePublic(s, admin, v, "publish")).toBe("notReady");
-    expect(savePublic(s, admin, fields, v)).toBeNull();
-    advance(s, Date.now() + 5000);
+    expect(v).toMatchObject({
+      name: "Joy",
+      status: "queued",
+      publish: "unpublished",
+      accent: "",
+      styles: [],
+      languages: ["en"],
+      note: "",
+    });
+    expect(s.log[0]?.action).toBe("voice_trainPublic");
+    advance(s, now + 1500);
+    expect(v.status).toBe("training");
+    advance(s, now + 4500);
+    expect(v.status).toBe("ready");
+    expect(v.providerId).toBeTruthy();
+    expect(publishable(v)).toBe(false);
+    advance(s, now + 6000);
     expect(publishable(v)).toBe(true);
     expect(v.publish).toBe("unpublished");
+
+    const old = structuredClone(v);
+    for (const bad of [
+      { languages: ["en", "en"] },
+      { styles: ["energetic", "warm", "crisp", "calm"] },
+      { accent: "unknown_accent" },
+      { note: "N".repeat(201) },
+      { limited: true, customers: [w.org, w.org] },
+    ])
+      expect(
+        savePublic(s, admin, { ...stage2Patch(v), ...bad }, old, undefined, false, now + 7000),
+      ).toBe("invalidFields");
+
+    expect(
+      savePublic(s, admin, stage2Patch(v), old, undefined, false, now + 7000),
+    ).toBeNull();
+    expect(
+      savePublic(s, admin, stage2Patch(v), old, undefined, false, now + 7000),
+    ).toBe("stale");
+    expect(changePublic(s, admin, old, "remove")).toBe("stale");
+    expect(v.accent).toBe("en_us");
+    expect(v.previews.id?.state).toBe("generating");
+    advance(s, now + 10000);
+    expect(v.previews.id?.state).toBe("success");
+
     expect(changePublic(s, admin, v, "publish")).toBeNull();
     expect(changePublic(s, admin, v, "offline", "")).toBe("reasonRequired");
     expect(changePublic(s, admin, v, "offline", "campaign")).toBeNull();
     expect(changePublic(s, admin, v, "remove")).toBe("stale");
+
+    // Unchecking a language preserves cached audio and diff-only fills newly added ones.
     expect(
-      savePublic(s, admin, { ...fields, languages: ["en", "ms"] }, v),
+      savePublic(
+        s,
+        admin,
+        { ...stage2Patch(v), accent: "", languages: ["en", "ms"] },
+        v,
+      ),
     ).toBeNull();
+    expect(v.accent).toBe("");
     expect(v.previews.id?.state).toBe("success");
     expect(v.previews.ms?.state).toBe("generating");
   });
+
+  it("retries a failed public voice directly or by replacing its source clip", () => {
+    const s = seedAccess();
+    expect(trainPublic(s, admin, trainInput, true, now)).toBeNull();
+    const v = s.voices.public[0]!;
+    advance(s, now + 6000);
+    expect(v.status).toBe("failed");
+    expect(changePublic(s, admin, v, "publish")).toBe("notReady");
+    expect(
+      savePublic(
+        s,
+        admin,
+        { ...stage2Patch(v), clip: sampleClip("en", "clean-take.wav") },
+        v,
+        undefined,
+        false,
+        now + 7000,
+      ),
+    ).toBeNull();
+    expect(v.status).toBe("queued");
+    advance(s, now + 15000);
+    expect(v.status).toBe("ready");
+    expect(publishable(v)).toBe(true);
+  });
+
   it("allows publication with the last usable sample after a failed replacement, but never without audio", () => {
     const s = seedAccess(),
       v = s.voices.public.find(
@@ -584,27 +633,48 @@ describe("public voices and dictionaries", () => {
     expect(publishable(v)).toBe(false);
     expect(changePublic(s, admin, v, "publish")).toBe("notReady");
   });
-  it("trains from video without review and waits for the original preview", () => {
+
+  it("resolves fallback playback to original language and supports preferred-language sorting", () => {
     const s = seedAccess();
-    savePublic(
-      s,
-      admin,
-      { ...fields, providerId: "", clip: sampleClip("en", "video.mp4") },
-      undefined,
-      undefined,
-      false,
-      now,
-    );
-    const v = s.voices.public[0]!;
-    advance(s, now + 1500);
-    expect(v.status).toBe("training");
-    advance(s, now + 4500);
-    expect(v.providerId).toBeTruthy();
-    expect(publishable(v)).toBe(false);
-    advance(s, now + 6000);
-    expect(publishable(v)).toBe(true);
-    expect(v.publish).toBe("unpublished");
+    const sorted = library(s, w, "th");
+    expect(sorted[0]?.languages).toContain("th");
+    const englishOnly = s.voices.public.find(
+      (v) => v.publish === "published" && !v.languages.includes("th"),
+    )!;
+    expect(sorted).toContain(englishOnly);
+    expect(resolvePublicPlayback(englishOnly, "th")).toEqual({
+      code: englishOnly.lang,
+      fallback: true,
+    });
+    expect(resolvePublicPlayback(englishOnly, englishOnly.lang)).toEqual({
+      code: englishOnly.lang,
+      fallback: false,
+    });
   });
+
+  it("separates admin audit logs from customer web routines and lightweight custom text tests", () => {
+    const s = seedAccess();
+    const initialLogCount = s.log.length;
+    expect(submit(s, w, draft, "audit-check", now)).toBeNull();
+    expect(decide(s, w, "audit-check", "withdraw", "", now + 100)).toBeNull();
+    expect(
+      decide(s, w, "audit-check", "closeRecord", "", now + 200),
+    ).toBeNull();
+    const v = s.voices.public[0]!;
+    expect(
+      testVoice(s, admin, v.id, "en", {
+        text: "Quick TTS check",
+        speed: 1,
+        volume: 100,
+      }),
+    ).toBeNull();
+    expect(s.log).toHaveLength(initialLogCount);
+
+    // Backend management actions ARE audited.
+    expect(testVoice(s, admin, v.id, "en")).toBeNull();
+    expect(s.log[0]?.action).toBe("voice_regenerate");
+  });
+
   it("preserves a dictionary change when an older form saves after a toggle", () => {
     const s = seedAccess();
     const before = structuredClone(s.voices.languages[0]!);
@@ -620,24 +690,26 @@ describe("public voices and dictionaries", () => {
     });
     expect(submit(s, w, draft, "inactive", now)).toBe("invalidFields");
     expect(orgCredits(s, w.org)).toBe(1);
-    expect(savePublic(s, admin, fields)).toBe("invalidFields");
+    expect(trainPublic(s, admin, trainInput, false, now)).toBe("invalidFields");
     expect(s.voices.public[0]?.previews.en?.src).toBeTruthy();
   });
-  it("validates enabled languages and uses changed copy only on regeneration", () => {
+
+  it("validates enabled languages without requiring P1.5 speed samples and supports accents dictionary", () => {
     const s = seedAccess(),
       o = s.voices.languages[0]!,
       v = s.voices.public[0]!,
       script = v.previews.en!.script;
     expect(configure(s, agency, "languages", o, o)).toBe("forbidden");
-    expect(configure(s, admin, "languages", { ...o, samples: ["x"] }, o)).toBe(
-      "invalidSamples",
-    );
+    expect(
+      configure(s, admin, "languages", { ...o, script: "short" }, o),
+    ).toBe("invalidSamples");
+    // Empty samples allowed in P1 (P1.5 reserved)
     expect(
       configure(
         s,
         admin,
         "languages",
-        { ...o, script: "A new product just arrived." },
+        { ...o, script: "A new product just arrived.", samples: [] },
         o,
       ),
     ).toBeNull();
@@ -645,5 +717,17 @@ describe("public voices and dictionaries", () => {
     testVoice(s, admin, v.id, "en");
     advance(s, Date.now() + 5000);
     expect(v.previews.en!.script).toBe("A new product just arrived.");
+    expect(v.previews.en!.speed).toBeUndefined();
+    expect(
+      configure(s, admin, "accents", {
+        code: "en_in",
+        name: { en: "Indian English", zh: "印度英语", ja: "インド英語" },
+        enabled: true,
+        weight: 10,
+        script: "",
+        samples: [],
+      }),
+    ).toBeNull();
+    expect(s.voices.accents.some((a) => a.code === "en_in")).toBe(true);
   });
 });

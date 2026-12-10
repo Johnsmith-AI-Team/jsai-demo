@@ -171,9 +171,11 @@
   /* Admin 框架 */
 
   .workspace-frame.admin-frame {
-    --admin-nav-min: 208px;
-
     grid-template-rows: var(--admin-toolbar-height) 1fr;
+  }
+
+  .workspace-frame.admin-frame:not(.compact-nav) {
+    --admin-nav-min: 208px;
   }
 
   .admin-frame .admin-bar {
@@ -232,6 +234,15 @@
   .admin-frame .ops-badge {
     min-height: 46px;
     padding: 5px 10px;
+  }
+
+  .admin-frame.compact-nav .nav-body.admin-nav {
+    padding-inline: 10px;
+  }
+
+  .admin-frame.compact-nav .ops-badge {
+    min-height: 40px;
+    padding: 6px;
   }
 
   .admin-frame .admin-page-head {
@@ -717,7 +728,7 @@
     --web-nav-width: 200px;
   }
 
-  .workspace-frame.admin-frame {
+  .workspace-frame.admin-frame:not(.compact-nav) {
     --admin-nav-min: 196px;
   }
 

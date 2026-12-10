@@ -29,7 +29,12 @@ export const canPublish = (a: PublicAnchor) =>
   !!a.cover &&
   !!a.preview &&
   a.clips.some((c) => c.id === a.common && available(c));
-function metaValid(s: AccessData, v: PublicMeta, old?: PublicAnchor) {
+function metaValid(
+  s: AccessData,
+  v: PublicMeta,
+  old?: PublicAnchor,
+  stageOne = false,
+) {
   const dict = (
     codes: string[],
     rows: { code: string; enabled: boolean }[],
@@ -40,12 +45,13 @@ function metaValid(s: AccessData, v: PublicMeta, old?: PublicAnchor) {
         previous.includes(code) ||
         rows.some((x) => x.enabled && x.code === code),
     );
+  const nameValid =
+    !!v.name.en.trim() && Object.values(v.name).every((n) => n.length <= 60);
+  const noteValid = !v.internalNote || v.internalNote.length <= 200;
+  if (stageOne) return nameValid && noteValid;
   return (
-    !!v.name.en.trim() &&
-    Object.values(v.name).every((n) => n.length <= 60) &&
-    !!v.description.en.trim() &&
-    Object.values(v.description).every((n) => n.length <= 200) &&
-    v.regions.length > 0 &&
+    nameValid &&
+    noteValid &&
     dict(v.regions, s.voices.regions, old?.regions) &&
     v.styles.length <= 5 &&
     dict(v.styles, s.anchors.styles, old?.styles) &&
@@ -197,7 +203,7 @@ export function publicAction(
   if (cmd.op === "create") {
     const v = structuredClone(cmd.value);
     if (
-      !metaValid(s, v) ||
+      !metaValid(s, v, undefined, true) ||
       !v.config.gender ||
       v.clips.some((c) => !c.name.trim())
     )
@@ -209,9 +215,19 @@ export function publicAction(
       !v.clips.some((c) => c.id === v.config.main)
     )
       return "fixClips";
+    const mainClip = v.clips.find((c) => c.id === v.config.main) ?? v.clips[0]!;
+    const derivedOrientation =
+      v.method === "video"
+        ? mainClip.width > mainClip.height
+          ? "landscape"
+          : "portrait"
+        : v.orientation;
+    const fixedName = v.name.en.trim();
     a = {
       ...blankPublic(),
       ...v,
+      name: { en: fixedName, zh: fixedName, ja: fixedName },
+      orientation: derivedOrientation,
       id: "PA-" + crypto.randomUUID().slice(0, 8),
       live: 0,
       planned: 0,
@@ -235,7 +251,8 @@ export function publicAction(
             [
               "name",
               "description",
-              "orientation",
+              "internalNote",
+              "framingMeta",
               "regions",
               "styles",
               "categories",
@@ -251,6 +268,11 @@ export function publicAction(
           )
             Object.assign(a, { [key]: cmd.meta[key] });
         }
+        a.name = {
+          en: a.name.en.trim(),
+          zh: a.name.en.trim(),
+          ja: a.name.en.trim(),
+        };
         break;
       case "publish":
         if (!canPublish(a) || a.publish === "published")
@@ -285,7 +307,7 @@ export function publicAction(
         break;
       }
       case "lip":
-        if (a.live || a.due || a.ready !== "ready") return "busyLip";
+        if (a.due || a.ready !== "ready") return "busyLip";
         if (a.config.commonLip !== cmd.expected) return "stale";
         a.config.commonLip = !a.config.commonLip;
         a.config.faceFeatureId = "FF-" + crypto.randomUUID();

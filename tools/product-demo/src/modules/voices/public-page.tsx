@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
-import { useLocale, useTranslations } from "@ai-live/i18n/react";
+import { useTranslations } from "@ai-live/i18n/react";
 import { Button } from "@ai-live/ui";
 import {
   AudioLines,
   CircleAlert,
+  Clock3,
   Copy,
   Layers,
   Plus,
@@ -26,10 +27,10 @@ import {
   previewTrack,
   useDictionary,
 } from "./audio-ui";
-import { MoreFilters } from "./common";
+import { MoreFilters, Pager } from "./common";
 import { PublicEditor } from "./public-editor";
 import { changePublic, publishable, type PublicAction } from "./public-model";
-import { localized, type PublicVoice } from "./types";
+import type { PublicVoice } from "./types";
 import { audience, canManage } from "./access";
 import { forgetRecordings } from "./files";
 import { editVoices } from "./store";
@@ -39,32 +40,44 @@ export function PublicVoices() {
     { notify } = useScenario(),
     t = useTranslations("voice"),
     dict = useDictionary(),
-    locale = useLocale(),
     manage = canManage(data, id);
   const [selectedFilters, set] = useState<Record<string, string>>({}),
+    [page, setPage] = useState(1),
+    [pageSize, setPageSize] = useState(20),
     [editing, edit] = useState<PublicVoice | "new">(),
     [test, show] = useState(""),
     [dialog, ask] = useState<{ v: PublicVoice; action: PublicAction }>(),
     [reason, write] = useState(""),
     [error, fail] = useState("");
   const filters = dict.activeFilters(selectedFilters);
-  const put = (k: string, v: string) => set({ ...filters, [k]: v });
+  const applyFilters = (next: Record<string, string>) => {
+    set(next);
+    setPage(1);
+  };
+  const put = (k: string, v: string) => applyFilters({ ...filters, [k]: v });
   const list = data.voices.public,
     testing = list.find((v) => v.id === test);
   const candidates = list.filter(
     (v) =>
-      [v.id, v.providerId, ...Object.values(v.name)].some((x) =>
-        x.toLowerCase().includes(filters.search?.trim().toLowerCase() ?? ""),
+      [v.id, v.providerId, v.name, v.note].some((x) =>
+        (x ?? "")
+          .toLowerCase()
+          .includes(filters.search?.trim().toLowerCase() ?? ""),
       ) &&
-      (!filters.provider || v.provider === filters.provider) &&
       (!filters.gender || v.gender === filters.gender) &&
+      (!filters.lang || v.lang === filters.lang) &&
       (!filters.languages || v.languages.includes(filters.languages)) &&
-      (!filters.regions || v.region === filters.regions) &&
+      (!filters.accents || v.accent === filters.accents) &&
       (!filters.styles || v.styles.includes(filters.styles)) &&
       (!filters.scope || v.limited === (filters.scope === "limited")),
   );
   function matches(voice: PublicVoice, f: Record<string, string>) {
-    if (f.readiness && f.readiness !== "public_" + voice.status) return false;
+    if (f.readiness === "public_in_progress") {
+      if (voice.status !== "queued" && voice.status !== "training")
+        return false;
+    } else if (f.readiness && f.readiness !== "public_" + voice.status) {
+      return false;
+    }
     if (f.publication && f.publication !== voice.publish) return false;
     if (!f.preview) return true;
     if (f.preview === "previewIssues")
@@ -81,6 +94,13 @@ export function PublicVoices() {
       label: "allVoices",
       icon: Layers,
       readiness: "",
+      publication: "",
+      preview: "",
+    },
+    {
+      label: "public_training",
+      icon: Clock3,
+      readiness: "public_in_progress",
       publication: "",
       preview: "",
     },
@@ -109,11 +129,16 @@ export function PublicVoices() {
   const rows = candidates
     .filter((voice) => matches(voice, filters))
     .sort((a, b) => b.weight - a.weight || b.updated - a.updated);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
   const choices: Record<string, string[]> = {
-    provider: ["softsugar_minimax"],
     gender: ["female", "male"],
     readiness: [
-      "public_pending",
+      "public_queued",
       "public_training",
       "public_ready",
       "public_failed",
@@ -129,9 +154,9 @@ export function PublicVoices() {
   }
   const primary = ["languages", "readiness", "publication"] as const;
   const secondary = [
-    "provider",
+    "lang",
+    "accents",
     "gender",
-    "regions",
     "styles",
     "scope",
     "preview",
@@ -139,18 +164,17 @@ export function PublicVoices() {
   function renderFilter(
     k: (typeof primary)[number] | (typeof secondary)[number],
   ) {
+    const value =
+      k === "readiness" && filters[k] === "public_in_progress"
+        ? ""
+        : (filters[k] ?? "");
     return (
-      <Filter
-        key={k}
-        value={filters[k] ?? ""}
-        label={t(k)}
-        set={(v) => put(k, v)}
-      >
-        {k === "languages" || k === "regions" || k === "styles"
-          ? dict.options(k)
-          : options(choices[k]!, (v) =>
-              t(v === "softsugar_minimax" ? "minimax" : v),
-            )}
+      <Filter key={k} value={value} label={t(k)} set={(v) => put(k, v)}>
+        {k === "lang"
+          ? dict.options("languages")
+          : k === "languages" || k === "accents" || k === "styles"
+            ? dict.options(k)
+            : options(choices[k]!, (v) => t(v))}
       </Filter>
     );
   }
@@ -186,7 +210,7 @@ export function PublicVoices() {
                   key={label}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => set({ ...filters, ...criteria })}
+                  onClick={() => applyFilters({ ...filters, ...criteria })}
                 >
                   <Icon size={15} />
                   {t(label)}
@@ -215,7 +239,7 @@ export function PublicVoices() {
             {secondary.map(renderFilter)}
           </MoreFilters>
           {Object.values(filters).some(Boolean) && (
-            <FilterSummary count={rows.length} clear={() => set({})} />
+            <FilterSummary count={rows.length} clear={() => applyFilters({})} />
           )}
         </div>
         <div className="vm-table v-admin vm-public-table">
@@ -232,8 +256,8 @@ export function PublicVoices() {
               "updated",
               "operations",
             ].map((k) => t(k))}
-            rows={rows.map((v) => {
-              const name = localized(v.name, locale),
+            rows={pageRows.map((v) => {
+              const name = v.name,
                 codes = v.languages.map(dict.lang),
                 live = v.publish === "published";
               return {
@@ -245,7 +269,7 @@ export function PublicVoices() {
                       key={v.lang}
                       track={previewTrack(v, v.lang, name)}
                     />
-                    <span className="vm-pair">
+                    <span className="vm-pair" title={v.note || undefined}>
                       <button className="mg-link" onClick={() => edit(v)}>
                         {name}
                       </button>
@@ -276,15 +300,24 @@ export function PublicVoices() {
                     key="tags"
                     title={codes.join(" / ")}
                   >
-                    {t(v.gender)} · {dict.lang(v.lang)} ·{" "}
-                    {dict.label("regions", v.region)}
+                    {[
+                      t(v.gender),
+                      dict.lang(v.lang),
+                      v.accent ? dict.label("accents", v.accent) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     <small>
                       {codes.slice(0, 2).join(" / ")}
                       {codes.length > 2 ? " +" + (codes.length - 2) : ""}
                     </small>
-                    <small>
-                      {v.styles.map((k) => dict.label("styles", k)).join(" · ")}
-                    </small>
+                    {v.styles.length > 0 && (
+                      <small>
+                        {v.styles
+                          .map((k) => dict.label("styles", k))
+                          .join(" · ")}
+                      </small>
+                    )}
                   </span>,
                   <button
                     key="preview"
@@ -381,6 +414,13 @@ export function PublicVoices() {
               };
             })}
           />
+          <Pager
+            total={rows.length}
+            page={currentPage}
+            size={pageSize}
+            onPage={setPage}
+            onSize={setPageSize}
+          />
         </div>
       </Panel>
       {editing && (
@@ -401,7 +441,7 @@ export function PublicVoices() {
           title={
             t(action === "offline" ? "takeDown" : action) +
             " · " +
-            localized(dialog.v.name, locale)
+            dialog.v.name
           }
           submit={t(action === "offline" ? "takeDown" : action)}
           danger={action === "offline" || action === "remove"}

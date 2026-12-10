@@ -23,7 +23,7 @@ function LimitForm({
   current: Limits;
   custom: boolean;
 }) {
-  const { data, id } = useManagement(),
+  const { data, id, m } = useManagement(),
     write = useWrite(),
     t = useText();
   const version = JSON.stringify([custom, current]);
@@ -48,6 +48,7 @@ function LimitForm({
   return (
     <section className="an-section an-stack">
       <h3>{t(org ? "override" : "limits")}</h3>
+      {!org && <p className="mg-muted">{m("techGuardrailsHint")}</p>}
       {org && (
         <Select
           label="override"

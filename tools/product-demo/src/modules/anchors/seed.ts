@@ -57,6 +57,11 @@ export const blankPublic = (): PublicAnchor => ({
   id: "",
   name: { en: "", zh: "", ja: "" },
   description: { en: "", zh: "", ja: "" },
+  internalNote: "",
+  framingMeta: {
+    framingType: "half_body",
+    personBbox: { x: 0.22, y: 0.12, w: 0.56, h: 0.86 },
+  },
   regions: [],
   styles: [],
   categories: [],
@@ -69,7 +74,7 @@ export const blankPublic = (): PublicAnchor => ({
   groups: [],
   weight: 0,
   multi: false,
-  method: "model",
+  method: "video",
   ready: "pending",
   publish: "unpublished",
   ever: false,
@@ -113,19 +118,29 @@ export function populate(s: AccessData, at: number) {
     const a = blankPublic(),
       num = String(i + 1).padStart(3, "0");
     a.id = "PA-202612-" + num;
-    a.name.en = name;
-    a.description.en = [
-      "Beauty tutorials",
-      "Product demonstrations",
-      "Electronics host",
-      "Fashion showcase",
-      "Lifestyle presenter",
+    a.name = { en: name, zh: name, ja: name };
+    a.description = { en: "", zh: "", ja: "" };
+    a.internalNote = [
+      "印尼/新加坡美妆主力女主播，绿幕抠像干净，支持换背景",
+      "多片段综合带货主播，含开场、展示、迎宾、促单 4 个场景",
+      "3C 数码实景男主播，面向泰国与越南直播间，仅美妆大客组可见",
+      "横屏多片段日系时尚主播，用于桌面端宽屏直播测试",
+      "待排查训练失败样例（用于演示子批次异常重试）",
     ][i]!;
+    a.framingMeta = {
+      framingType: i === 2 ? "full_body" : i === 3 ? "closeup" : "half_body",
+      personBbox:
+        i === 2
+          ? { x: 0.25, y: 0.08, w: 0.5, h: 0.9 }
+          : i === 3
+            ? { x: 0.18, y: 0.15, w: 0.64, h: 0.82 }
+            : { x: 0.22, y: 0.12, w: 0.56, h: 0.86 },
+    };
     a.config.gender = i === 2 ? "male" : "female";
     a.config.mode = i === 2 ? "scene" : "green";
     a.regions = markets[i]!;
     a.categories = [i === 2 ? "tech" : "beauty"];
-    a.styles = ["studio"];
+    a.styles = [i === 2 ? "business" : i === 3 ? "fashion" : "studio"];
     a.multi = i === 1 || i === 3;
     a.clips = Array.from({ length: i === 1 ? 4 : i === 3 ? 2 : 1 }, (_, j) => ({
       ...makeClip(
@@ -133,6 +148,9 @@ export function populate(s: AccessData, at: number) {
         j ? 35 : 185,
         a.id + "-" + j,
       ),
+      note: ["默认通用主讲", "手持近景展示", "进房迎宾互动", "限时促单引导"][j]!,
+      width: i === 3 ? 1920 : 1080,
+      height: i === 3 ? 1080 : 1920,
       model: a.id + "-FF" + j,
       status: i === 4 ? ("failed" as const) : ("ready" as const),
     }));
@@ -149,7 +167,7 @@ export function populate(s: AccessData, at: number) {
     a.limited = i === 2;
     a.groups = i === 2 ? ["beauty"] : [];
     a.ready = i === 4 ? "failed" : "ready";
-    a.method = i === 4 ? "video" : "model";
+    a.method = "video";
     a.ever = i < 3;
     a.publish = a.ever ? "published" : "unpublished";
     a.weight = 100 - i;

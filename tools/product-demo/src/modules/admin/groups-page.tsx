@@ -25,9 +25,11 @@ const bound = (
     .filter((p) => p.org === platform && p.groups.includes(id))
     .map((x) => x.name);
 export function GroupsPage() {
-  const { data, m, id, time } = useManagement(),
+  const { data, m, id, person, time } = useManagement(),
     [edit, set] = useState<{ group?: Group; action: string }>();
   const manage = can(data, id, "customer_groups.manage");
+  const org = person?.org ?? platform;
+  const groups = data.groups.filter((g) => (g.ownerOrgId ?? platform) === org);
   return (
     <ManagementPage
       page="customer-groups"
@@ -51,7 +53,7 @@ export function GroupsPage() {
             "updated",
             "operation",
           ].map((k) => m(k))}
-          rows={data.groups.map((g, i) => ({
+          rows={groups.map((g, i) => ({
             id: g.id,
             cells: [
               <div key="group" className="mg-identity">
@@ -97,9 +99,16 @@ function GroupDialog({
   action: string;
   close: () => void;
 }) {
-  const { m, data, id, run } = useManagement(),
+  const { m, data, id, person, run } = useManagement(),
     [draft, set] = useState<Group>(
-      group ?? { id: "", name: "", description: "", updated: "", ids: [] },
+      group ?? {
+        id: "",
+        ownerOrgId: person?.org ?? platform,
+        name: "",
+        description: "",
+        updated: "",
+        ids: [],
+      },
     ),
     [onlySelected, showSelected] = useState(false),
     [error, fail] = useState("");

@@ -2,7 +2,7 @@
 import { LimitPanel } from "../anchors/limits";
 import { useState } from "react";
 import { useLocale, useTranslations } from "@ai-live/i18n/react";
-import { Button } from "@ai-live/ui";
+import { Button, Input } from "@ai-live/ui";
 import { ChevronDown, Plus } from "lucide-react";
 import {
   DataTable,
@@ -11,7 +11,14 @@ import {
   SearchField,
   useManagement,
 } from "../admin/management-ui";
-import { Panel } from "../admin/controls";
+import { Checks, Panel } from "../admin/controls";
+import { useMarketName } from "../admin/customer-fields";
+import {
+  can,
+  defaultSystemConfig,
+  type PlatformChannelConfig,
+  type SystemConfigData,
+} from "../../shared/scenario/admin-access-model";
 import { Tabs } from "./common";
 import { configure } from "./public-model";
 import { editVoices } from "./store";
@@ -78,7 +85,7 @@ function OptionEditor({
         weight: 0,
         enabled: false,
         script: "",
-        samples: ["", "", ""],
+        samples: [],
       },
     ),
     [error, fail] = useState("");
@@ -156,12 +163,14 @@ function OptionEditor({
               />
             </label>
             <small>{t("scriptHelp")}</small>
-            <b>{t("samples")}</b>
+            <div className="vm-stack">
+              <b>{t("samplesOptional")}</b>
+              <small>{t("samplesReservedHint")}</small>
+            </div>
             {value.samples.map((text, i) => (
               <div className="vm-line" key={i}>
                 <input
-                  aria-label={t("samples") + " " + (i + 1)}
-                  required={value.enabled}
+                  aria-label={t("samplesOptional") + " " + (i + 1)}
                   maxLength={150}
                   value={text}
                   onChange={(e) =>
@@ -172,19 +181,17 @@ function OptionEditor({
                     })
                   }
                 />
-                {value.samples.length > 3 && (
-                  <button
-                    type="button"
-                    className="mg-link"
-                    onClick={() =>
-                      update({
-                        samples: value.samples.filter((_, j) => j !== i),
-                      })
-                    }
-                  >
-                    {t("remove")}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="mg-link"
+                  onClick={() =>
+                    update({
+                      samples: value.samples.filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  {t("remove")}
+                </button>
               </div>
             ))}
             {value.samples.length < 5 && (
@@ -202,13 +209,192 @@ function OptionEditor({
     </Dialog>
   );
 }
+const allMarkets = ["SG", "MY", "TH", "ID", "PH", "VN", "US", "GB", "JP"];
+function PlatformParamsPanel() {
+  const { data, id, m, run } = useManagement();
+  const marketName = useMarketName();
+  const current = data.systemConfig ?? defaultSystemConfig();
+  const [domainsText, setDomainsText] = useState(
+    current.enterpriseDomains.join(", "),
+  );
+  const [enforce, setEnforce] = useState(current.enforceEnterpriseDomain);
+  const [channels, setChannels] = useState<PlatformChannelConfig[]>(
+    structuredClone(current.channels),
+  );
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const editable = can(data, id, "system_config.manage");
+  const patchChannel = (
+    channelId: string,
+    patch: Partial<PlatformChannelConfig>,
+  ) =>
+    setChannels((prev) =>
+      prev.map((ch) => (ch.id === channelId ? { ...ch, ...patch } : ch)),
+    );
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editable || saving) return;
+    if (!reason.trim()) return setError(m("reasonRequired"));
+    const config: SystemConfigData = {
+      enterpriseDomains: domainsText
+        .split(/[,，\s]+/)
+        .map((s) => s.trim().toLowerCase().replace(/^@/, ""))
+        .filter(Boolean),
+      enforceEnterpriseDomain: enforce,
+      channels,
+    };
+    setSaving(true);
+    const err = await run({ type: "systemConfig", config, reason });
+    setSaving(false);
+    setError(err);
+    if (!err) setReason("");
+  };
+  return (
+    <form className="mc-pad mc-form mc-sys-config" onSubmit={submit}>
+      <fieldset disabled={!editable || saving}>
+        <div className="mc-fields">
+          <label>
+            {m("enterpriseDomainsLabel")}
+            <Input
+              value={domainsText}
+              onChange={(e) => {
+                setDomainsText(e.target.value);
+                setError("");
+              }}
+            />
+          </label>
+          <label className="mg-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={enforce}
+              onChange={(e) => setEnforce(e.target.checked)}
+            />
+            {m("enforceDomainLabel")}
+          </label>
+        </div>
+        <div className="mc-channel-grid">
+          {channels.map((ch) => (
+            <section key={ch.id} className="mc-channel-card">
+              <div className="mc-channel-head">
+                <h3>{ch.name}</h3>
+                <label className="mg-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={ch.enabled}
+                    onChange={(e) =>
+                      patchChannel(ch.id, { enabled: e.target.checked })
+                    }
+                  />
+                  {m("enabled")}
+                </label>
+              </div>
+              <fieldset>
+                <legend>{m("openCountries")}</legend>
+                <Checks
+                  items={allMarkets.map((code) => ({
+                    id: code,
+                    name: marketName(code) + " · " + code,
+                  }))}
+                  ids={ch.countries}
+                  change={(countries) => patchChannel(ch.id, { countries })}
+                />
+              </fieldset>
+              <div className="mc-channel-switches">
+                <label className="mg-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={ch.publicScreen}
+                    onChange={(e) =>
+                      patchChannel(ch.id, { publicScreen: e.target.checked })
+                    }
+                  />
+                  {m("publicScreen")}
+                </label>
+                <label className="mg-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={ch.privateMessage}
+                    onChange={(e) =>
+                      patchChannel(ch.id, { privateMessage: e.target.checked })
+                    }
+                  />
+                  {m("privateMessage")}
+                </label>
+              </div>
+              <div className="mg-two">
+                <label>
+                  {m("maxReplyChars")}
+                  <Input
+                    type="number"
+                    min={10}
+                    max={2000}
+                    value={ch.maxReplyChars}
+                    onChange={(e) =>
+                      patchChannel(ch.id, {
+                        maxReplyChars: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  {m("maxSellingPointsChars")}
+                  <Input
+                    type="number"
+                    min={50}
+                    max={5000}
+                    value={ch.maxSellingPointsChars}
+                    onChange={(e) =>
+                      patchChannel(ch.id, {
+                        maxSellingPointsChars: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </section>
+          ))}
+        </div>
+        {editable && (
+          <label>
+            {m("reason")} *
+            <Input
+              required
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setError("");
+              }}
+            />
+          </label>
+        )}
+      </fieldset>
+      {error && (
+        <p role="alert" className="mc-danger">
+          {error}
+        </p>
+      )}
+      {editable && (
+        <div className="mg-actions">
+          <Button type="submit" disabled={saving || !reason.trim()}>
+            {m(saving ? "savingNow" : "save")}
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}
 export function VoiceSettings() {
-  const { data, id } = useManagement(),
+  const { data, id, m } = useManagement(),
     t = useTranslations("voice"),
     locale = useLocale(),
     { notify } = useScenario();
   const [group, set] = useState<
-      Dictionary | "hostStyles" | "categories" | "limits"
+      Dictionary | "hostStyles" | "categories" | "limits" | "platformParams"
     >("languages"),
     [editing, edit] = useState<Option | "new">();
   const [query, setQuery] = useState("");
@@ -217,11 +403,14 @@ export function VoiceSettings() {
       ? data.anchors.styles
       : group === "categories"
         ? data.anchors.categories
-        : group === "limits"
+        : group === "limits" || group === "platformParams"
           ? []
           : data.voices[group];
   const voiceDictionary =
-    group === "languages" || group === "styles" || group === "regions";
+    group === "languages" ||
+    group === "styles" ||
+    group === "accents" ||
+    group === "regions";
   const term = query.trim().toLowerCase();
   const visible =
     voiceDictionary && term
@@ -239,7 +428,8 @@ export function VoiceSettings() {
     <ManagementPage
       page="voice-settings"
       action={
-        group !== "limits" && (
+        group !== "limits" &&
+        group !== "platformParams" && (
           <Button onClick={() => edit("new")}>
             <Plus size={15} />
             {t("add")} · {t(group)}
@@ -260,14 +450,16 @@ export function VoiceSettings() {
               [
                 "languages",
                 "styles",
+                "accents",
                 "regions",
                 "hostStyles",
                 "categories",
                 "limits",
+                "platformParams",
               ] as const
             ).map((k) => ({
               id: k,
-              label: t(k + "Tab"),
+              label: k === "platformParams" ? m("platformParamsTab") : t(k + "Tab"),
             }))}
           />
         </div>
@@ -288,6 +480,8 @@ export function VoiceSettings() {
         )}
         {group === "limits" ? (
           <LimitPanel />
+        ) : group === "platformParams" ? (
+          <PlatformParamsPanel />
         ) : (
           <div className="vm-table vm-config" data-voice-dictionary={voiceDictionary} key={group}>
             <DataTable
@@ -331,7 +525,7 @@ export function VoiceSettings() {
                           ) : (
                             "—"
                           ),
-                          o.samples.filter(Boolean).length,
+                          o.samples.filter(Boolean).length || "—",
                         ]
                       : []),
                     o.weight,
@@ -371,7 +565,7 @@ export function VoiceSettings() {
           </div>
         )}
       </Panel>
-      {editing && group !== "limits" && (
+      {editing && group !== "limits" && group !== "platformParams" && (
         <OptionEditor
           key={JSON.stringify(editing)}
           stale={

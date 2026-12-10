@@ -224,17 +224,6 @@ export function submit(
   if (!reserve(s, r)) return "noCredit";
   user.customer.used = true;
   s.voices.requests.unshift(r);
-  audit(
-    s,
-    user.actor,
-    original ? "resubmit" : "submit",
-    w.org,
-    original ? [original.name, original.id, original.status] : [],
-    [r.id, r.name, r.gender, r.lang, r.clip.name, r.status],
-    at,
-    "",
-    true,
-  );
   return null;
 }
 const transitions = {
@@ -294,17 +283,19 @@ export function decide(
   )
     return "reasonRequired";
   if (returned(to) && !refund(s, r, actor, at)) return "stale";
-  audit(
-    s,
-    actor,
-    privileged ? "privileged" : action,
-    r.org,
-    [r.id, r.name, r.status],
-    [r.id, r.name, to],
-    at,
-    note,
-    customer,
-  );
+  if (!customer) {
+    audit(
+      s,
+      actor,
+      privileged ? "privileged" : action,
+      r.org,
+      [r.id, r.name, r.status],
+      [r.id, r.name, to],
+      at,
+      note,
+      false,
+    );
+  }
   r.status = to;
   r.updated = at;
   r.events.push({
@@ -429,7 +420,7 @@ export function advance(s: AccessData, at: number) {
   for (const v of data.public) {
     if (!v.due || v.due > at) continue;
     const time = v.due;
-    if (v.status === "pending" && v.clip) {
+    if (v.status === "queued") {
       v.status = "training";
       v.updated = time;
       v.due += 3000;
@@ -437,15 +428,13 @@ export function advance(s: AccessData, at: number) {
     }
     v.updated = v.due;
     delete v.due;
-    if (v.fault || /fail|invalid/i.test(v.providerId)) {
+    if (v.fault) {
       v.status = "failed";
-      v.error = v.clip ? "trainingError" : "invalidId";
+      v.error = "trainingError";
     } else {
       v.status = "ready";
       v.providerId ||= "demo_" + v.id;
       fill(v, v.languages, v.updated, v.failLang);
-      if (!v.clip && v.failLang !== v.lang)
-        attempt(data, v, v.lang, v.updated, false, true);
     }
   }
   for (const v of [...data.public, ...data.requests]) {
