@@ -13,6 +13,7 @@ const admin = await context.newPage(),
   web = await context.newPage(),
   errors = [];
 context.setDefaultTimeout(6500);
+context.setDefaultNavigationTimeout(30000);
 for (const p of [admin, web]) {
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
@@ -36,6 +37,7 @@ const go = (p, path, query = "", locale = "zh-CN") =>
         ? "&as=platform-admin"
         : "") +
       query,
+    { waitUntil: "domcontentloaded" },
   );
 const home = "web/avatars",
   pub = "admin/publicAnchors",

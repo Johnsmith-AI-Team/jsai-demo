@@ -616,6 +616,13 @@
     flex: none;
   }
 
+  .an-contact-sheet h3 {
+    position: sticky;
+    inset-inline-start: 0;
+    width: max-content;
+    max-width: 100%;
+  }
+
   .an-host-choices {
     grid-template-columns: none;
     grid-auto-flow: column;
