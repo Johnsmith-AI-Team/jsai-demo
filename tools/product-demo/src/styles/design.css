@@ -1,0 +1,298 @@
+/* 实时稿的两套中性色尚未写回正式 Token，覆盖只在评审项目生效。 */
+.design-sample {
+  --background: rgb(246 246 245);
+  --surface: white;
+  --foreground: rgb(36 36 35);
+  --muted-foreground: rgb(94 94 91);
+  --surface-subtle: rgb(242 242 240);
+  --border: rgb(219 219 216);
+  --line: rgb(232 232 229);
+  --primary: rgb(104 70 184);
+  --primary-foreground: white;
+  --sidebar-active-background: rgb(234 229 243);
+  --badge-success-background: rgb(229 242 233);
+  --badge-success-foreground: rgb(36 113 77);
+  --admin-canvas: rgb(246 245 249);
+  --metric-tint: rgb(240 235 247);
+  --live-bg: rgb(250 232 232);
+  --live-ink: rgb(179 63 67);
+  --badge-primary-background: var(--sidebar-active-background);
+  --badge-primary-foreground: var(--primary);
+  --input: var(--border);
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --muted: var(--surface-subtle);
+  --ring: var(--primary);
+  --motion: 180ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-noto-sans-sc), var(--font-inter), sans-serif;
+  font-size: 14px;
+}
+
+.dark .design-sample {
+  --background: rgb(22 22 22);
+  --surface: rgb(34 34 34);
+  --foreground: rgb(241 240 237);
+  --muted-foreground: rgb(180 179 176);
+  --surface-subtle: rgb(48 48 48);
+  --border: rgb(61 61 61);
+  --line: rgb(53 53 53);
+  --primary: rgb(187 163 243);
+  --primary-foreground: rgb(33 24 47);
+  --sidebar-active-background: rgb(56 47 72);
+  --badge-success-background: rgb(33 56 43);
+  --badge-success-foreground: rgb(137 211 168);
+  --admin-canvas: rgb(25 24 28);
+  --metric-tint: rgb(48 42 60);
+  --live-bg: rgb(67 42 43);
+  --live-ink: rgb(240 155 156);
+}
+
+.dark .workspace-frame {
+  --admin-canvas: rgb(22 22 22);
+}
+
+.dark .frame-nav,
+.dark .frame-toolbar,
+.dark .admin-page-head,
+.dark .ops-badge {
+  background: var(--background);
+}
+
+.design-sample :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.design-sample :where(button:not(:disabled), a, select) {
+  cursor: pointer;
+}
+
+.design-sample :where(button, a) {
+  transition:
+    background-color var(--motion) ease,
+    color var(--motion) ease,
+    box-shadow var(--motion) ease,
+    transform var(--motion) var(--ease);
+}
+
+.frame-recovery button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 12px;
+  background: var(--surface);
+}
+
+.design-sample button:disabled {
+  cursor: not-allowed;
+}
+
+.design-brand {
+  width: 104px;
+  aspect-ratio: 140/48;
+  display: inline-block;
+  position: relative;
+  flex: none;
+}
+
+.design-brand img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  inset: 0;
+}
+
+.design-brand .brand-dark,
+.dark .brand-light {
+  display: none;
+}
+
+.dark .brand-dark {
+  display: block;
+}
+
+.design-brand.symbol {
+  width: 30px;
+  height: 28px;
+  overflow: hidden;
+}
+
+.design-brand.symbol img {
+  width: 82px;
+  height: 28px;
+  max-width: none;
+}
+
+.review-launch {
+  position: fixed;
+  z-index: 18;
+  bottom: 8px;
+  right: 8px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.review-launch:hover,
+.review-launch:focus-visible {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+@media (width <= 640px) {
+  .review-launch[data-page-end] {
+    position: static;
+    min-height: 36px;
+    margin: 0 12px 12px auto;
+  }
+}
+
+.space-choice > span:first-child {
+  display: grid;
+  gap: 3px;
+  text-align: start;
+}
+
+.space-choice small {
+  color: var(--muted-foreground);
+}
+
+.design-layer[data-panel="swap"] {
+  width: min(302px, calc(100% - 16px));
+}
+
+.frame-recovery .panel-buttons {
+  justify-content: flex-start;
+}
+
+.web-frame .design-layer[data-panel="settings"] .pref-fields {
+  gap: 18px;
+  margin: 22px 0 12px;
+}
+
+.web-frame .design-layer[data-panel="settings"] .layer-inner {
+  padding: 18px 20px 16px;
+}
+
+.web-frame .design-layer[data-panel="settings"] .layer-inner > p {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.web-frame .design-layer[data-panel="settings"] .layer-row {
+  justify-content: start;
+  color: var(--primary);
+  font-size: 13px;
+  padding-inline: 0;
+}
+
+.web-frame .design-layer[data-panel="settings"] .panel-buttons {
+  margin-top: 20px;
+}
+
+.design-layer.drawer[open] {
+  animation-name: slide-from-right;
+}
+
+.design-layer.nav[open] {
+  animation-name: slide-from-left;
+}
+
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slide-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.design-layer[data-closing] {
+  pointer-events: none;
+}
+
+@media (width<=760px) {
+  .design-layer[data-panel="swap"] {
+    width: 100%;
+  }
+}
+
+@keyframes enter-panel {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rotate-loader {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.spin {
+  animation: rotate-loader 0.8s linear infinite;
+}
+
+.review-select {
+  display: grid;
+  gap: 6px;
+}
+
+.review-select select {
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  padding: 0 8px;
+}
+
+.review-links {
+  display: flex;
+  gap: 16px;
+  color: var(--primary);
+  font-size: 13px;
+}

@@ -1,0 +1,222 @@
+/* Supply a baseline for plain fields (including inputs with the implicit text type).
+   Branded fields and composite search controls can still own their own frame. */
+
+@layer base {
+  :where(
+    input:not([type]),
+    input:is(
+      [type="text"],
+      [type="email"],
+      [type="password"],
+      [type="search"],
+      [type="url"],
+      [type="tel"],
+      [type="number"],
+      [type="date"],
+      [type="time"],
+      [type="datetime-local"]
+    ),
+    textarea
+  ) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 7px 10px;
+    border: 1px solid
+      color-mix(in srgb, var(--input) 80%, var(--muted-foreground));
+    border-radius: 7px;
+    color: var(--foreground);
+    background: var(--surface);
+  }
+}
+
+.design-sample select.demo-choice,
+.design-sample input.demo-suggestions {
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding-inline-end: 30px;
+  border: 1px solid
+    color-mix(in srgb, var(--input) 80%, var(--muted-foreground));
+  border-radius: 7px;
+  color: var(--foreground);
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent 45%,
+      currentcolor 48%,
+      currentcolor 65%,
+      transparent 68%
+    ),
+    linear-gradient(
+      -45deg,
+      transparent 45%,
+      currentcolor 48%,
+      currentcolor 65%,
+      transparent 68%
+    );
+  background-repeat: no-repeat;
+  background-position:
+    right 14px center,
+    right 10px center;
+  background-size: 5px 6px;
+  text-overflow: ellipsis;
+}
+
+.demo-choice:enabled {
+  cursor: pointer;
+}
+
+.design-sample .demo-choice:is(:focus-visible, [aria-expanded="true"]),
+.design-sample .demo-suggestions:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  outline-offset: 1px;
+}
+
+.design-sample .demo-choice:disabled {
+  color: var(--muted-foreground);
+  background-color: var(--muted);
+  cursor: not-allowed;
+}
+
+.demo-choice-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 1100;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  overflow: hidden;
+  flex-direction: column;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 14%),
+    0 2px 6px rgb(0 0 0 / 5%);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: start;
+}
+
+.demo-choice-popup:popover-open {
+  display: flex;
+}
+
+.demo-choice-list {
+  overflow: auto;
+  outline: 0;
+}
+
+.demo-choice-list [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.demo-choice-list [role="option"] small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.demo-choice-list [aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.demo-choice-list [data-active="true"] {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+}
+
+.demo-choice-list [aria-disabled="true"] {
+  color: var(--muted-foreground);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.demo-choice-list svg,
+.demo-choice-search svg {
+  flex: none;
+}
+
+.demo-choice-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin: 2px 2px 5px;
+  padding: 0 8px;
+  color: var(--muted-foreground);
+  background: var(--surface-subtle);
+  border: 1px solid var(--input);
+  border-radius: 6px;
+}
+
+.demo-choice-search:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--input));
+}
+
+.demo-choice-search input {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 0;
+  color: var(--foreground);
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.demo-choice-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 6px;
+  color: var(--muted-foreground);
+}
+
+.v-search input {
+  border: 0;
+  border-radius: 0;
+}
+
+.v-search:focus-within,
+.space-search:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .demo-choice-list [role="option"] {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-choice-popup:popover-open {
+    animation: demo-choice-reveal 120ms ease-out;
+  }
+
+  @keyframes demo-choice-reveal {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}

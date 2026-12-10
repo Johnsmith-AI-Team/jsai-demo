@@ -1,0 +1,601 @@
+"use client";
+import { useLocaleState } from "./locale-state";
+import { useState, useLayoutEffect, useRef } from "react";
+import { useScenario } from "../../shared/scenario/scenario-context";
+import { useLocale } from "@ai-live/i18n/react";
+import { useSearchParams } from "next/navigation";
+import { Button } from "@ai-live/ui";
+import {
+  ArrowLeft,
+  Clock3,
+  Mail,
+  ChevronRight,
+  Store,
+  ArrowUpRight,
+  Plus,
+  TriangleAlert,
+  CheckCircle2,
+} from "lucide-react";
+import { useFrame } from "../../shared/components/frame-context";
+import { Badge } from "../../shared/components/ui";
+import {
+  activePerson,
+  agencyOn,
+  assignedIds,
+  can,
+  emailOK,
+  canOperate,
+  mask,
+  platform,
+  visibleCustomers,
+  voidable,
+  type CustomerAccount,
+} from "../../shared/scenario/admin-access-model";
+import {
+  balance,
+  dayMs,
+  expiry,
+  service,
+  today,
+} from "../../shared/scenario/entitlements";
+import { writeAccess } from "../../shared/scenario/admin-access-store";
+import {
+  ManagementPage,
+  DataTable,
+  Dialog,
+  Mark,
+  useManagement,
+} from "./management-ui";
+import { CopyInvite, Panel, Tabs, useDiscard } from "./controls";
+import {
+  ProfileFields,
+  blankProfile,
+  useCustomerFilters,
+} from "./customer-fields";
+import { CustomerTab, CustomerAction, shopStatus } from "./customer-tabs";
+import { ManagementGate } from "./management-gate";
+
+export function ServiceBadge({ customer: c }: { customer: CustomerAccount }) {
+  const { m, data } = useManagement(),
+    state = service(data, c);
+  const ends = [
+    expiry(data, c.id, "live_duration"),
+    expiry(data, c.id, "live_concurrency"),
+  ]
+    .filter(Boolean)
+    .sort()[0];
+  const hint =
+    state === "soonService"
+      ? m("daysLeft", {
+          n: Math.ceil((Date.parse(ends!) - Date.parse(today())) / dayMs),
+        })
+      : state === "ended"
+        ? m(
+            balance(data, c.id, "live_duration")
+              ? "noCapacity"
+              : data.ledger.find(
+                    (row) => row.to === c.id && row.kind === "live_duration",
+                  )?.action === "expire"
+                ? "pastDue"
+                : "depleted",
+          )
+        : "";
+  return (
+    <div key={state} className="mc-service-value">
+      <Badge
+        tone={
+          state === "activeService"
+            ? "success"
+            : state === "ended"
+              ? "danger"
+              : state === "pending"
+                ? "primary"
+                : state === "soonService"
+                  ? "warning"
+                  : "muted"
+        }
+      >
+        <span className="mg-status-dot" />
+        {m(state)}
+      </Badge>
+      {hint && <small className="mg-sub">{hint}</small>}
+    </div>
+  );
+}
+function Activity({ n }: { n: number }) {
+  const { m } = useManagement();
+  return n ? (
+    <span className="mc-signal">
+      <i />
+      <i />
+      <i />
+      <i />
+      {m("onAir")} · {m("streams", { n })}
+    </span>
+  ) : (
+    <span className="mg-muted">{m("offAir")}</span>
+  );
+}
+export function useRelations(c: CustomerAccount) {
+  const { data, person, m } = useManagement();
+  const agencies = data.agencies.filter(
+    (a) =>
+      agencyOn(a) &&
+      a.ids.includes(c.id) &&
+      (person?.org === platform || person?.org === a.id),
+  );
+  const staff = data.people
+    .filter(
+      (p) =>
+        p.org === person?.org &&
+        activePerson(data, p.id) &&
+        assignedIds(data, p).includes(c.id) &&
+        can(data, p.id, "customers.operate_workspace"),
+    )
+    .map((p) => p.name);
+  return { agencies, staff: staff.join("、") || m("unassigned") };
+}
+function Relations({
+  c,
+  staff = false,
+}: {
+  c: CustomerAccount;
+  staff?: boolean;
+}) {
+  const { m } = useManagement(),
+    r = useRelations(c);
+  return (
+    <span className="mc-wrap">
+      {staff
+        ? r.staff
+        : r.agencies.map((a) => a.name).join("、") || m("direct")}
+    </span>
+  );
+}
+function Enter({ c, short = false }: { c: CustomerAccount; short?: boolean }) {
+  const { data, id, m } = useManagement(),
+    locale = useLocale();
+  if (!canOperate(data, id, c.id)) return null;
+  return (
+    <a
+      className={short ? "mc-enter" : "mc-enter full"}
+      title={m("enter")}
+      aria-label={m("enter")}
+      href={`/jsai-demo/${locale}/web/?operator=${encodeURIComponent(id)}&workspace=${c.id}&source=${encodeURIComponent(id)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {!short && m("enter")}
+      <ArrowUpRight size={16} />
+    </a>
+  );
+}
+export function CustomersPage() {
+  const { m, data, id, person, t } = useManagement(),
+    f = useFrame(),
+    query = useSearchParams(),
+    target = query.get("customer");
+  const customers = visibleCustomers(data, id),
+    { list, filters, rail, empty } = useCustomerFilters(customers);
+  const [create, setCreate] = useState(false);
+  const { notify } = useScenario();
+  const anchor = useRef<{
+    key: string;
+    top: number;
+    left: number;
+    control: string;
+  } | null>(null);
+  const customer = customers.find((c) => c.id === target);
+  useLayoutEffect(() => {
+    if (target || !anchor.current) return;
+    const memo = anchor.current;
+    const frame = requestAnimationFrame(() => {
+      anchor.current = null;
+      const button = document.querySelector<HTMLElement>(
+        '.mc-customers [data-customer="' + CSS.escape(memo.key) + '"]',
+      );
+      const row = button?.closest("tr");
+      if (!button || !row) {
+        document
+          .querySelector<HTMLInputElement>(".mc-customer-filters input")
+          ?.focus({ preventScroll: true });
+        notify(m("leftFilter"));
+        return;
+      }
+      // Read the settled row position without its entrance translation.
+      for (const animation of row
+        .closest(".mg-content")
+        ?.getAnimations({ subtree: true }) ?? []) {
+        if (
+          animation instanceof CSSAnimation &&
+          ["mc-arrive", "mg-arrive"].includes(animation.animationName)
+        )
+          animation.finish();
+      }
+      const scroll = row.closest<HTMLElement>(".mc-scroll");
+      if (scroll) scroll.scrollLeft = memo.left;
+      window.scrollBy({
+        top: row.getBoundingClientRect().top - memo.top,
+        behavior: "instant",
+      });
+      (row.querySelector<HTMLElement>(memo.control) ?? button).focus({
+        preventScroll: true,
+      });
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        for (const cell of row.cells)
+          cell.animate(
+            [
+              { backgroundColor: "var(--sidebar-active-background)" },
+              {
+                backgroundColor: "var(--sidebar-active-background)",
+                offset: 0.28,
+              },
+              { backgroundColor: getComputedStyle(cell).backgroundColor },
+            ],
+            { duration: 1100, easing: "ease-out" },
+          );
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target, m, notify]);
+  if (target)
+    return customer ? (
+      <Details key={customer.id} c={customer} />
+    ) : (
+      <ManagementGate />
+    );
+  const open = (c: CustomerAccount, tab?: string) => {
+    const row = document
+      .querySelector('[data-customer="' + CSS.escape(c.id) + '"]')
+      ?.closest("tr");
+    if (row)
+      anchor.current = {
+        key: c.id,
+        top: row.getBoundingClientRect().top,
+        left: row.closest(".mc-scroll")?.scrollLeft ?? 0,
+        control:
+          tab === "shopAccess"
+            ? ".mc-stores"
+            : document.activeElement?.closest(".mg-actions")
+              ? ".mg-actions button"
+              : ".mc-org",
+      };
+    f.go("customers", { customer: c.id, tab });
+  };
+  const internal = person?.org === platform;
+  return (
+    <ManagementPage
+      page="customerList"
+      action={
+        can(data, id, "customers.create") && (
+          <Button onClick={() => setCreate(true)}>
+            <Plus size={16} />
+            {m("newCustomer")}
+          </Button>
+        )
+      }
+    >
+      <Panel>
+        {rail}
+        {filters}
+        {!customers.length ? (
+          <div className="mg-empty">{m("noScope")}</div>
+        ) : !list.length ? (
+          empty
+        ) : (
+          <div className="mc-customers">
+            <DataTable
+              label={m("customerList")}
+              cols={[
+                "customerOrg",
+                "service",
+                "liveActivity",
+                "market",
+                "owner",
+                "stores",
+                ...(internal ? ["partner"] : []),
+                "operators",
+                "operation",
+              ].map((k) => m(k))}
+              rows={list.map((c) => {
+                const owner = c.members.find((x) => x.owner),
+                  shops = c.shops.filter((x) => !x.detached),
+                  warn = shops.filter((x) => shopStatus(x) !== "active").length;
+                return {
+                  id: c.id,
+                  open: () => open(c),
+                  cells: [
+                    <button
+                      key="organization"
+                      data-customer={c.id}
+                      className="mg-identity mc-org"
+                      onClick={() => open(c)}
+                    >
+                      <Mark index={Number(c.id.slice(2)) - 1}>
+                        {Array.from(c.name)[0]}
+                      </Mark>
+                      <span>
+                        <strong>{c.name}</strong>
+                        <small>
+                          {c.id}
+                          {" · "}
+                          {m(
+                            c.origin === "self" ? "originSelf" : "originAdmin",
+                          )}
+                          {c.industry &&
+                            " · " +
+                              (t.has("industries." + c.industry)
+                                ? t("industries." + c.industry)
+                                : c.industry)}
+                        </small>
+                      </span>
+                    </button>,
+                    <ServiceBadge key="service" customer={c} />,
+                    <Activity key="activity" n={c.live} />,
+                    c.country,
+                    owner?.name ?? (
+                      <span>
+                        {m("pending")}
+                        <small className="mg-sub">
+                          {mask(c.invite?.email ?? "")}
+                        </small>
+                      </span>
+                    ),
+                    <button
+                      type="button"
+                      key="stores"
+                      className="mc-stores"
+                      onClick={() => open(c, "shopAccess")}
+                      title={
+                        warn ? m("shopIssues", { n: warn }) : m("shopShort")
+                      }
+                      aria-label={
+                        c.name +
+                        " · " +
+                        (warn ? m("shopIssues", { n: warn }) : m("shopShort"))
+                      }
+                    >
+                      {shops.length}
+                      {warn > 0 && (
+                        <TriangleAlert size={14} aria-hidden="true" />
+                      )}
+                    </button>,
+                    ...(internal ? [<Relations key="agencies" c={c} />] : []),
+                    <Relations key="staff" c={c} staff />,
+                    <div key="actions" className="mg-actions">
+                      <button className="mg-link" onClick={() => open(c)}>
+                        {m("details")}
+                      </button>
+                      <Enter c={c} short />
+                    </div>,
+                  ],
+                };
+              })}
+            />
+          </div>
+        )}
+      </Panel>
+      {create && can(data, id, "customers.create") && (
+        <CreateCustomer close={() => setCreate(false)} />
+      )}
+    </ManagementPage>
+  );
+}
+function CreateCustomer({ close }: { close: () => void }) {
+  const { m, data, id } = useManagement(),
+    f = useFrame(),
+    [profile, set] = useState(blankProfile),
+    [email, setEmail] = useState(""),
+    [groups, setGroups] = useState<string[]>([]),
+    [agency, setAgency] = useState(""),
+    [error, fail] = useState(""),
+    [created, success] = useState<CustomerAccount>();
+  const canAssign =
+      can(data, id, "staff.manage") &&
+      can(data, id, "customers.operate_workspace"),
+    [assign, setAssign] = useState(canAssign);
+  const invite =
+    created &&
+    data.customers.find((c) => c.id === created.id && !c.disabled && !c.voided)
+      ?.invite;
+  if (created)
+    return (
+      <Dialog
+        key="success"
+        title={m("created")}
+        close={close}
+        footer={
+          <Button
+            type="button"
+            onClick={() => {
+              close();
+              f.go("customers", { customer: created.id });
+            }}
+          >
+            {m("configureNow")}
+          </Button>
+        }
+      >
+        <div className="mg-identity">
+          <CheckCircle2 size={24} />
+          <b>
+            {created.name} · {created.id}
+          </b>
+        </div>
+        {invite && invite.token === created.invite?.token ? (
+          <>
+            <p className="pref-note">{m("inviteEmailNote")}</p>
+            <CopyInvite invite={invite} />
+          </>
+        ) : (
+          <p role="status">{m("invitationChanged")}</p>
+        )}
+      </Dialog>
+    );
+  return (
+    <Dialog
+      title={m("newCustomer")}
+      close={close}
+      wide
+      dirty={!!email || profile !== blankProfile || !!agency || !!groups.length}
+      submit={m("newCustomer")}
+      error={error}
+      save={async () => {
+        if (!emailOK(email.trim())) return fail(m("invalidEmail"));
+        const result = await writeAccess(id, {
+          type: "create",
+          profile,
+          email,
+          groups,
+          agency,
+          assign,
+        });
+        if (!result.ok) fail(m(result.error));
+        else success(result.data.customers[0]);
+      }}
+    >
+      <ProfileFields
+        {...{
+          profile,
+          set,
+          groups,
+          setGroups,
+          email,
+          setEmail,
+          agency,
+          setAgency,
+        }}
+      />
+      {canAssign && (
+        <label className="mg-switch">
+          <input
+            type="checkbox"
+            checked={assign}
+            onChange={(e) => setAssign(e.target.checked)}
+          />
+          {m("selfAssign")}
+        </label>
+      )}
+    </Dialog>
+  );
+}
+const customerTabs = [
+  "profile",
+  "capability",
+  "shopAccess",
+  "quotas",
+  "members",
+];
+function Details({ c }: { c: CustomerAccount }) {
+  const { data, id, m, person } = useManagement(),
+    f = useFrame(),
+    requested = useSearchParams().get("tab") ?? "",
+    tab = customerTabs.includes(requested) ? requested : "profile",
+    [action, setAction] = useState(""),
+    [dirty, setDirty] = useLocaleState("customers-page-dirty", false),
+    { leave, prompt } = useDiscard(dirty);
+  const warnings = c.shops.filter((x) =>
+    ["expired", "soonService"].includes(shopStatus(x)),
+  ).length;
+  const change = (k: string) => {
+    if (tab !== k)
+      leave(() => {
+        setDirty(false);
+        const url = new URL(location.href);
+        if (k === "profile") url.searchParams.delete("tab");
+        else url.searchParams.set("tab", k);
+        window.history.replaceState(null, "", url.href);
+      });
+  };
+  return (
+    <ManagementPage
+      page="customerList"
+      title={c.name}
+      action={
+        <div className="mg-actions">
+          <Enter c={c} />
+          {can(data, id, "customers.toggle_status") && (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setAction(c.disabled ? "restore" : "disable")}
+              >
+                {m(c.disabled ? "restore" : "disable")}
+              </Button>
+              {voidable(c) && (
+                <button className="mc-danger" onClick={() => setAction("void")}>
+                  {m("void")}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      }
+    >
+      <div className="mc-detail-bar">
+        <button
+          className="mg-link"
+          aria-label={m("returnList")}
+          onClick={() => f.go("customers")}
+        >
+          <ArrowLeft size={15} />
+          {m("customerList")}
+        </button>
+        <span>{c.id}</span>
+        <ServiceBadge customer={c} />
+        <Activity n={c.live} />
+        <div className="mc-shortcuts">
+          {!c.activated && !c.disabled && (
+            <button type="button" onClick={() => change("members")}>
+              <Mail size={15} />
+              {m("viewPending")}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={m("openBalance")}
+            title={m("openBalance")}
+            onClick={() => change("quotas")}
+          >
+            <Clock3 size={15} />
+            {m("minutes", {
+              n: balance(
+                data,
+                c.id,
+                "live_duration",
+                person?.org === platform ? undefined : person?.org,
+              ),
+            })}
+            <ChevronRight size={13} />
+          </button>
+          {warnings > 0 && (
+            <button
+              type="button"
+              className="mc-attention"
+              onClick={() => change("shopAccess")}
+            >
+              <Store size={15} />
+              {m("shopIssues", { n: warnings })}
+              <ChevronRight size={13} />
+            </button>
+          )}
+        </div>
+      </div>
+      <Panel>
+        <Tabs items={customerTabs} value={tab} change={change} />
+        <div key={tab} className="mc-tab">
+          <CustomerTab {...{ c, tab, dirty, setDirty, setAction }} />
+        </div>
+      </Panel>
+      {prompt}
+      {action && (
+        <CustomerAction
+          key={action}
+          c={c}
+          action={action}
+          close={() => setAction("")}
+        />
+      )}
+    </ManagementPage>
+  );
+}

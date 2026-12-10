@@ -1,0 +1,240 @@
+/* Voice motion follows the content: the shell stays still; only incoming rows, transport and decisions move. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .v-enter,
+  .v-queue tbody,
+  .v-inbox,
+  .v-form,
+  .v-ops-events li:last-child {
+    animation: voice-enter 260ms var(--ease) both;
+  }
+
+  .v-row {
+    animation: voice-row-in 240ms var(--ease) backwards;
+    animation-delay: calc(var(--order, 0) * 18ms);
+  }
+
+  .v-dock {
+    animation: voice-dock-in 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .v-badge {
+    animation: voice-stamp 220ms var(--ease) both;
+  }
+
+  .design-layer[data-panel="voice-create"][open] {
+    animation: voice-dialog-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .v-drop svg {
+    transition: transform 220ms var(--ease);
+  }
+
+  .v-drop[data-over="true"] svg {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+@keyframes voice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes voice-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes voice-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes voice-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes voice-stamp {
+  from {
+    opacity: 0.4;
+    transform: scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.v-web, .v-admin, .v-detail, .v-form, .v-inbox) *,
+  .asset-section svg {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vm-web .v-row:nth-child(2) { --order: 1; }
+  .vm-web .v-row:nth-child(3) { --order: 2; }
+  .vm-web .v-row:nth-child(n+4) { --order: 3; }
+
+  .vm-table tbody, .vm-uploaded, .vm-generated,
+  .vm-stack .v-events li:first-child, .vm-stack .v-status-box,
+  .vm-more[data-open="true"] .vm-options {
+    animation: voice-enter 200ms var(--ease) backwards;
+  }
+
+  .vm-steps li[data-done="true"]::after {
+    transform-origin: left;
+    animation: voice-advance 340ms var(--ease) backwards;
+  }
+
+  .vm-drop svg, .vm-web .v-row-body > svg,
+  .vm-toggle > svg:last-child,
+  .vm-web .vm-star, .vm-play .v-preview-trigger {
+    transition: transform 200ms var(--ease), color 150ms, background-color 150ms;
+  }
+
+  .vm-drop[data-over="true"] svg {
+    transform: translateY(-3px);
+  }
+
+  .vm-web .v-row-body:is(:hover,:focus-visible) > svg {
+    transform: translateX(3px);
+  }
+
+  .vm-web .vm-star:active, .vm-play .v-preview-trigger:active {
+    transform: scale(.92);
+  }
+
+  .vm-slot, .vm-steps [aria-current] span,
+  .vm-web .vm-star[aria-pressed="true"] svg {
+    animation: voice-select 300ms var(--ease) backwards;
+  }
+
+  .vm-steps:is([data-status="queued"],[data-status="training"]) [aria-current] span,
+  .vm-play[data-playing="true"] .v-preview-trigger {
+    animation: voice-pulse 1.65s ease-out infinite;
+  }
+
+  .vm-language:has([data-status="generating"]),
+  .vm-stack .v-state-box[aria-busy="true"] {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .vm-drop[aria-busy="true"]::after,
+  .vm-language:has([data-status="generating"])::after,
+  .vm-stack .v-state-box[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    width: 45%;
+    background: linear-gradient(90deg,transparent,var(--primary),transparent);
+    animation: voice-progress 1.3s ease-in-out infinite;
+    pointer-events: none;
+  }
+}
+
+@keyframes voice-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 24%, transparent); }
+  to { box-shadow: 0 0 0 7px transparent; }
+}
+
+@keyframes voice-advance {
+  from { transform: scaleX(0); }
+}
+
+@keyframes voice-select {
+  0% { transform: scale(.9); }
+  55% { transform: scale(1.055); }
+}
+
+@keyframes voice-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(225%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.vm-stack, .vm-table, .vm-tabs, .vm-tools, .vm-web) * {
+    transition-duration: 0s !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Size the waveform gaps to the player's actual width, including narrow drawers. */
+:is(.vm-stack, .vm-web) .v-wave {
+  container-type: inline-size;
+}
+
+:is(.vm-stack, .vm-web) .v-bars {
+  gap: min(0.36cqi, 2px);
+}
+
+:is(.vm-stack, .vm-web) .v-wave:hover::after {
+  opacity: 1;
+}
+
+:is(.vm-stack, .vm-web) .v-wave:has(input:active)::after {
+  transition: none;
+}
+
+:is(.v-dock, .v-transport-frame, .vm-play)[aria-busy="true"] :is(.v-disc, .v-preview-trigger) {
+  outline: 2px dashed var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.v-dock, .v-transport-frame)[aria-busy="true"] .v-bars {
+    animation: voice-wait 850ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes voice-wait {
+  from { opacity: 0.35; }
+  to { opacity: 0.8; }
+}
+
+.v-linear-hint {
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+
+.v-wave input:disabled {
+  cursor: not-allowed;
+}

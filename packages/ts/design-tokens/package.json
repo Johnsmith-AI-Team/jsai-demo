@@ -1,0 +1,15 @@
+{
+  "name": "@ai-live/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./css": "./src/generated/tokens.css",
+    "./admin.css": "./src/admin.css",
+    "./workbench.css": "./src/workbench.css"
+  },
+  "scripts": {
+    "test": "node scripts/check-tokens.mjs"
+  }
+}

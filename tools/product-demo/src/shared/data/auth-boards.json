@@ -1,0 +1,297 @@
+[
+  {
+    "id": "FIG-HOME-ZH-LIGHT",
+    "title": "中文首页（浅色）",
+    "node": "2111:449"
+  },
+  {
+    "id": "FIG-HOME-ZH-DARK",
+    "title": "中文首页（深色）",
+    "node": "2111:4152"
+  },
+  {
+    "id": "FIG-HOME-EN-LIGHT",
+    "title": "英文首页（浅色）",
+    "node": "2111:4257"
+  },
+  {
+    "id": "FIG-HOME-EN-DARK",
+    "title": "英文首页（深色）",
+    "node": "2111:4354"
+  },
+  {
+    "id": "FIG-MAIL-ENTRY",
+    "title": "切换到邮箱验证码",
+    "node": "2338:1142"
+  },
+  {
+    "id": "FIG-MAIL-CODE",
+    "title": "填写邮件验证码",
+    "node": "2338:1206"
+  },
+  {
+    "id": "FIG-SIGNUP-PASSWORD",
+    "title": "首次注册：设置邮箱和密码",
+    "node": "2333:648"
+  },
+  {
+    "id": "FIG-SIGNUP-CODE",
+    "title": "首次用密码注册：验证邮箱",
+    "node": "2333:744"
+  },
+  {
+    "id": "FIG-CONSENT-OFF",
+    "title": "确认开通账号：尚未勾选",
+    "node": "2333:832"
+  },
+  {
+    "id": "FIG-CONSENT-ON",
+    "title": "确认开通账号：已勾选",
+    "node": "2333:916"
+  },
+  {
+    "id": "FIG-READ-TERMS",
+    "title": "阅读服务协议（示意）",
+    "node": "2337:1085"
+  },
+  {
+    "id": "FIG-READ-PRIVACY",
+    "title": "阅读隐私政策（示意）",
+    "node": "2337:1137"
+  },
+  {
+    "id": "FIG-GOOGLE-VERIFY-PASSWORD",
+    "title": "Google 同邮箱：验证原账号密码",
+    "node": "2335:819"
+  },
+  {
+    "id": "FIG-GOOGLE-VERIFY-ERROR",
+    "title": "原账号密码错误",
+    "node": "2335:892"
+  },
+  {
+    "id": "FIG-GOOGLE-VERIFY-SEND",
+    "title": "Google 同邮箱：改用原账号邮箱",
+    "node": "2335:966"
+  },
+  {
+    "id": "FIG-GOOGLE-VERIFY-CODE",
+    "title": "Google 同邮箱：输入邮件验证码",
+    "node": "2335:1030"
+  },
+  {
+    "id": "FIG-OPEN-PENDING",
+    "title": "正在开通账号",
+    "node": "2337:979"
+  },
+  {
+    "id": "FIG-OPEN-FAILED",
+    "title": "账号未开通",
+    "node": "2337:1033"
+  },
+  {
+    "id": "FIG-SPACE-NEW",
+    "title": "首次开通：我的工作区",
+    "node": "2338:1096"
+  },
+  {
+    "id": "FIG-SPACE-RETURN",
+    "title": "老用户：回到上次使用的工作区",
+    "node": "2338:1119"
+  },
+  {
+    "id": "FIG-JA-CONSENT-OFF",
+    "title": "日语窄屏：首次注册确认",
+    "node": "2352:1195"
+  },
+  {
+    "id": "FIG-JA-CONSENT-ON",
+    "title": "日语窄屏：同意后开通",
+    "node": "2352:1222"
+  },
+  {
+    "id": "FIG-JA-TERMS",
+    "title": "日语窄屏：阅读服务协议（示意）",
+    "node": "2353:1226"
+  },
+  {
+    "id": "FIG-JA-PRIVACY",
+    "title": "日语窄屏：阅读隐私政策（示意）",
+    "node": "2353:1254"
+  },
+  {
+    "id": "FIG-JA-SPACE",
+    "title": "日语窄屏：进入工作区",
+    "node": "2353:1282"
+  },
+  {
+    "id": "FIG-MAIL-FORMAT",
+    "title": "邮箱格式不正确",
+    "node": "2546:1382"
+  },
+  {
+    "id": "FIG-MAIL-SENDING",
+    "title": "正在发送邮件",
+    "node": "2546:1438"
+  },
+  {
+    "id": "FIG-MAIL-FAIL",
+    "title": "验证码邮件未发出",
+    "node": "2546:1494"
+  },
+  {
+    "id": "FIG-MAIL-UNKNOWN",
+    "title": "没收到发送结果",
+    "node": "2546:1546"
+  },
+  {
+    "id": "FIG-MAIL-CHANGE",
+    "title": "修改收件邮箱",
+    "node": "2546:1598"
+  },
+  {
+    "id": "FIG-MAIL-TEMP",
+    "title": "使用临时邮箱",
+    "node": "2546:1650"
+  },
+  {
+    "id": "FIG-MAIL-WAIT",
+    "title": "等待填写邮件验证码",
+    "node": "2547:1610"
+  },
+  {
+    "id": "FIG-MAIL-RESEND",
+    "title": "可以重新发送验证码",
+    "node": "2547:1683"
+  },
+  {
+    "id": "FIG-MAIL-VERIFY",
+    "title": "正在验证邮箱",
+    "node": "2547:1739"
+  },
+  {
+    "id": "FIG-MAIL-WRONG",
+    "title": "验证码不正确，还可以重试",
+    "node": "2547:1797"
+  },
+  {
+    "id": "FIG-MAIL-EXPIRED",
+    "title": "验证码已过期",
+    "node": "2547:1865"
+  },
+  {
+    "id": "FIG-MAIL-LIMIT",
+    "title": "验证码尝试次数已用完",
+    "node": "2547:1933"
+  },
+  {
+    "id": "FIG-MAIL-ENTRY-DARK",
+    "title": "填写邮箱（深色）",
+    "node": "2548:1893"
+  },
+  {
+    "id": "FIG-MAIL-CODE-DARK",
+    "title": "填写邮件验证码（深色）",
+    "node": "2548:1967"
+  },
+  {
+    "id": "FIG-PWD-VISIBLE",
+    "title": "显示已填密码",
+    "node": "2548:2040"
+  },
+  {
+    "id": "FIG-PWD-SUBMIT",
+    "title": "正在用密码登录",
+    "node": "2548:2098"
+  },
+  {
+    "id": "FIG-PWD-INVALID",
+    "title": "邮箱或密码不正确",
+    "node": "2548:2161"
+  },
+  {
+    "id": "FIG-PWD-STOPPED",
+    "title": "账号已停用",
+    "node": "2548:2220"
+  },
+  {
+    "id": "FIG-FOCUS-LIGHT",
+    "title": "浅色登录页的键盘焦点",
+    "node": "2548:2279"
+  },
+  {
+    "id": "FIG-FOCUS-DARK",
+    "title": "深色登录页的键盘焦点",
+    "node": "2548:2340"
+  },
+  {
+    "id": "FIG-GOOGLE-HIDDEN",
+    "title": "Google 未配置时的登录页",
+    "node": "2550:2266"
+  },
+  {
+    "id": "FIG-GOOGLE-WAITING",
+    "title": "等待 Google 授权",
+    "node": "2550:2324"
+  },
+  {
+    "id": "FIG-GOOGLE-CHECKING",
+    "title": "Google 返回后核对账号",
+    "node": "2550:2355"
+  },
+  {
+    "id": "FIG-GOOGLE-CANCELLED",
+    "title": "取消 Google 登录",
+    "node": "2550:2384"
+  },
+  {
+    "id": "FIG-GOOGLE-INVALID",
+    "title": "本次 Google 授权未通过",
+    "node": "2550:2421"
+  },
+  {
+    "id": "FIG-GOOGLE-UNAVAILABLE",
+    "title": "Google 登录暂时不可用",
+    "node": "2550:2458"
+  },
+  {
+    "id": "FIG-CONSENT-LOADING",
+    "title": "正在读取协议",
+    "node": "2560:2464"
+  },
+  {
+    "id": "FIG-CONSENT-FAILED",
+    "title": "协议暂时打不开",
+    "node": "2560:2504"
+  },
+  {
+    "id": "FIG-CONSENT-UPDATED",
+    "title": "协议版本已更新",
+    "node": "2560:2546"
+  },
+  {
+    "id": "FIG-OPEN-CLOSED",
+    "title": "暂未开放注册",
+    "node": "2560:2587"
+  },
+  {
+    "id": "FIG-SPACE-PICK",
+    "title": "选择可进入的工作区",
+    "node": "2595:2597"
+  },
+  {
+    "id": "FIG-SPACE-NONE",
+    "title": "没有可用的工作区",
+    "node": "2595:2634"
+  },
+  {
+    "id": "FIG-MOBILE-PASSWORD",
+    "title": "窄屏默认登录页",
+    "node": "2600:2658"
+  },
+  {
+    "id": "FIG-MOBILE-EMAIL",
+    "title": "窄屏邮箱验证码登录",
+    "node": "2600:2722"
+  }
+]

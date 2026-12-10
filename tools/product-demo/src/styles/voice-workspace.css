@@ -1,0 +1,300 @@
+/* 声音页沿用全局工作台，页面内部只负责声音内容与操作。 */
+.v-web {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.v-page-head {
+  box-sizing: border-box;
+  flex: none;
+  min-height: 104px;
+  padding: 21px 32px 18px;
+}
+
+.v-page-head h1 {
+  letter-spacing: -0.025em;
+}
+
+.v-page-head p {
+  max-width: 680px;
+  margin-top: 4px;
+}
+
+.v-head-actions {
+  flex: none;
+  gap: 8px;
+}
+
+.v-head-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  gap: 7px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.v-head-link:hover {
+  background: var(--surface-subtle);
+  color: var(--primary);
+}
+
+.v-library-tabs {
+  flex: none;
+  min-width: 0;
+  padding-inline: 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.v-library-tabs .v-tabs {
+  gap: 26px;
+}
+
+.v-library-tabs .v-tabs button {
+  min-height: 52px;
+  padding-inline: 2px;
+  font-size: 16px;
+}
+
+.v-filters {
+  box-sizing: border-box;
+  flex: none;
+  min-height: 80px;
+  padding: 20px 32px;
+}
+
+.v-filters .v-search {
+  min-width: 0;
+}
+
+.v-filters select {
+  flex: none;
+  width: 128px;
+}
+
+.v-scroll {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 32px;
+}
+
+.v-list {
+  min-width: 0;
+}
+
+.v-row {
+  min-width: 0;
+  min-height: 82px;
+  gap: 16px;
+  padding: 0 8px;
+}
+
+.v-row-body {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 96px 118px 36px;
+  gap: 16px;
+  padding-right: 0;
+  border: 0;
+  background: transparent;
+}
+
+.v-row-body:where(button) {
+  cursor: pointer;
+}
+
+.v-voice-label {
+  min-width: 0;
+  gap: 4px;
+}
+
+.v-voice-label b,
+.v-voice-label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v-voice-label b {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.v-voice-label small {
+  font-size: 13px;
+}
+
+.v-row-lang,
+.v-row-state {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.v-row-state {
+  justify-self: start;
+}
+
+.v-row-body > svg {
+  color: var(--muted-foreground);
+}
+
+.v-public .v-row {
+  min-height: 66px;
+  gap: 14px;
+  padding-inline: 4px;
+}
+
+.v-public .v-preview-trigger {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.v-public .v-row:hover .v-preview-trigger,
+.v-public .v-row[data-active="true"] .v-preview-trigger {
+  background: var(--sidebar-active-background);
+  color: var(--primary);
+}
+
+.v-public .v-row-body {
+  grid-template-columns: minmax(0, 1fr) 88px 84px;
+  gap: 14px;
+  padding-right: 0;
+}
+
+.v-public .v-voice-label b {
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.v-public .v-row-state {
+  justify-self: start;
+}
+
+.v-list-end {
+  min-height: 58px;
+  padding: 18px 8px 20px;
+}
+
+@media (width <= 1200px) and (width > 760px) {
+  .v-page-head,
+  .v-library-tabs,
+  .v-filters,
+  .v-scroll {
+    padding-inline: 20px;
+  }
+
+  .v-row-body {
+    grid-template-columns: minmax(0, 1fr) 80px 100px 32px;
+    gap: 12px;
+  }
+
+  .v-public .v-row-body {
+    grid-template-columns: minmax(0, 1fr) 72px 72px;
+    gap: 10px;
+    padding-right: 32px;
+  }
+}
+
+@media (width <= 760px) {
+  .v-page-head,
+  .v-library-tabs,
+  .v-filters,
+  .v-scroll {
+    padding-inline: 16px;
+  }
+
+  .v-page-head {
+    min-height: 86px;
+    padding-top: 16px;
+    padding-bottom: 10px;
+  }
+
+  .v-page-head p {
+    font-size: 12px;
+  }
+
+  .v-head-actions {
+    gap: 4px;
+  }
+
+  .v-head-link,
+  .v-head-actions .v-btn {
+    min-height: 36px;
+    padding-inline: 10px;
+  }
+
+  .v-library-tabs .v-tabs {
+    gap: 22px;
+  }
+
+  .v-library-tabs .v-tabs button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .v-filters {
+    flex-wrap: wrap;
+    min-height: 0;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    gap: 8px;
+  }
+
+  .v-filters .v-search {
+    flex: 1 1 100%;
+  }
+
+  .v-filters select {
+    width: 120px;
+    max-width: 120px;
+  }
+
+  .v-row,
+  .v-public .v-row {
+    min-height: 72px;
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .v-row-body,
+  .v-public .v-row-body {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    gap: 6px;
+    padding-right: 0;
+  }
+
+  .v-public .v-row-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .v-row-state {
+    justify-self: end;
+  }
+
+  .v-row-lang,
+  .v-public .v-row-state {
+    display: none;
+  }
+
+  .v-voice-label b {
+    font-size: 14px;
+  }
+
+  .v-voice-label small {
+    font-size: 12px;
+  }
+
+  .v-preview-trigger,
+  .v-preview-static,
+  .v-public .v-preview-trigger {
+    width: 36px;
+    height: 36px;
+  }
+}

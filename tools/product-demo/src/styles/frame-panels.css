@@ -1,0 +1,574 @@
+/* 搜索：前台以页面为主，后台多一行目录或客户来源。 */
+.design-layer.search {
+  width: min(548px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - min(120px, 12dvh) - 12px);
+  margin: min(120px, 12dvh) auto auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.design-layer.search .layer-inner {
+  padding: 0;
+}
+
+.design-layer.search::backdrop,
+.web-frame .design-layer.drawer::backdrop {
+  background: rgb(22 22 22 / 40%);
+}
+
+.palette {
+  color: var(--foreground);
+}
+
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 9px 0 19px;
+  border-bottom: 2px solid var(--primary);
+}
+
+.palette-input > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.palette-input input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: 16px;
+}
+
+.palette-input input:focus-visible {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+
+.palette-close,
+.switch-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 35px;
+  height: 38px;
+  border-radius: 6px;
+}
+
+.palette-close:hover {
+  background: var(--surface-subtle);
+}
+
+.palette-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.palette .search-results {
+  display: grid;
+  gap: 1px;
+  max-height: min(52dvh, 370px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 7px;
+}
+
+.palette .search-results:empty {
+  padding: 0;
+}
+
+.palette-option {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 17px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 47px;
+  text-align: start;
+  padding: 5px 13px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.palette-option[aria-selected="true"] {
+  background: var(--sidebar-active-background);
+}
+
+.palette-group {
+  text-align: end;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.palette-label,
+.palette-group {
+  overflow-wrap: anywhere;
+}
+
+.palette-icon {
+  display: grid;
+  place-items: center;
+}
+
+.web-frame .palette[data-state="quick"] {
+  min-height: 422px;
+}
+
+.web-frame .palette[data-state="matches"] {
+  min-height: 243px;
+  padding-bottom: 32px;
+}
+
+.web-frame .palette[data-state="empty"] {
+  min-height: 226px;
+}
+
+.palette-empty {
+  padding: 27px 19px;
+}
+
+.palette-empty b {
+  display: block;
+  font-size: 16px;
+}
+
+.palette-tip {
+  margin: 12px 0 16px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.palette-empty button {
+  min-width: 100px;
+  min-height: 36px;
+}
+
+.admin-frame .palette-input {
+  height: 61px;
+  border-bottom-width: 1px;
+}
+
+.admin-frame .palette-caption {
+  min-height: 33px;
+  font-size: 11px;
+}
+
+.admin-frame .palette .search-results {
+  gap: 0;
+  padding: 4px 8px 8px;
+}
+
+.admin-frame .palette .search-results:empty {
+  padding: 0;
+}
+
+.admin-frame .palette-option {
+  grid-template: auto auto / 32px minmax(0, 1fr) 16px;
+  gap: 0 12px;
+  min-height: 53px;
+  padding: 6px 13px;
+}
+
+.admin-frame .palette-icon {
+  grid-area: 1/1/3/2;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.admin-frame .palette-label {
+  grid-area: 1/2;
+  align-self: end;
+}
+
+.admin-frame .palette-group {
+  grid-area: 2/2;
+  text-align: start;
+  align-self: start;
+}
+
+.palette-enter {
+  grid-area: 1/3/3/4;
+  color: var(--primary);
+  visibility: hidden;
+}
+
+.admin-frame
+  .palette
+  [aria-selected="true"]
+  :is(.palette-label, .palette-icon) {
+  color: var(--primary);
+}
+
+.palette [aria-selected="true"] .palette-enter {
+  visibility: visible;
+}
+
+.admin-frame .palette-empty {
+  display: grid;
+  justify-items: center;
+  padding: 14px;
+  gap: 8px;
+  text-align: center;
+}
+
+.admin-frame .palette-tip {
+  margin: 0;
+}
+
+/* 切换工作区：列表贴近入口，确认和失败另开居中的对话框。 */
+.web-frame .design-layer[data-panel="swap"] {
+  width: min(302px, calc(100vw - 24px));
+  max-width: none;
+  top: var(--anchor-y, 150px);
+  border-color: var(--border);
+  border-radius: 10px;
+}
+
+.design-layer[data-panel="swap"] .layer-inner {
+  padding: 14px 7px 8px;
+}
+
+.design-layer[data-panel="swap"] .layer-heading {
+  min-height: 37px;
+  padding: 0 8px 12px;
+  margin: 0 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.space-options {
+  display: grid;
+  gap: 5px;
+}
+
+.space-option {
+  display: grid;
+  grid-template-columns: 17px 1fr 16px;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 12px;
+  min-height: 57px;
+  text-align: start;
+  border-radius: 6px;
+}
+
+.space-option:hover,
+.space-option[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--sidebar-active-background) 65%,
+    var(--surface)
+  );
+}
+
+.space-option[aria-pressed="true"] > svg {
+  color: var(--primary);
+}
+
+.space-option span {
+  display: grid;
+  gap: 1px;
+}
+
+.space-option strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.space-option small,
+.space-foot {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.design-layer .layer-inner > .space-foot {
+  border-top: 1px solid var(--line);
+  margin: 7px 4px 0;
+  padding: 8px 5px 0;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.space-reading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 12px 30px;
+}
+
+.design-layer[data-variant="switch-status"],
+.design-layer[data-variant="record"] {
+  inset: 0;
+  margin: auto;
+  width: min(422px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.design-layer[data-variant="switch-status"] .layer-inner {
+  padding: 0;
+}
+
+.switch-message {
+  position: relative;
+  min-height: 165px;
+  padding: 20px 21px 12px;
+}
+
+.layer-symbol {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--sidebar-active-background);
+  border-radius: 7px;
+}
+
+.switch-message .layer-symbol {
+  width: 38px;
+  height: 38px;
+}
+
+.switch-message h2 {
+  margin: 12px 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 28px;
+  outline: none;
+}
+
+.switch-message p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+
+.switch-x {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 32px;
+  height: 32px;
+}
+
+.switch-x:hover {
+  background: var(--surface-subtle);
+}
+
+.switch-actions {
+  min-height: 65px;
+  padding: 13px 21px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.switch-actions small {
+  margin-inline-end: auto;
+  color: var(--muted-foreground);
+}
+
+.switch-actions button {
+  min-height: 35px;
+  height: auto;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+/* 后台详情在手机和桌面上都居中。 */
+.design-layer[data-variant="record"] {
+  width: min(454px, calc(100vw - 24px));
+  border-radius: 8px;
+}
+
+.design-layer[data-variant="record"]::backdrop {
+  background: rgb(22 22 22 / 21%);
+}
+
+.design-layer[data-variant="record"] .layer-inner {
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.design-layer[data-variant="record"] .layer-heading {
+  gap: 10px;
+  margin: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.layer-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.layer-titles small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+
+.layer-titles h2 {
+  font-size: 20px;
+  line-height: 31px;
+  overflow-wrap: anywhere;
+}
+
+.layer-titles + button {
+  flex: none;
+}
+
+.record-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.record-row span {
+  color: var(--muted-foreground);
+}
+
+.record-row strong {
+  font-weight: 500;
+  text-align: end;
+}
+
+.record-filter {
+  height: 40px;
+  border-color: var(--border);
+  box-shadow: none;
+  border-radius: 6px;
+}
+
+.web-frame .design-layer.drawer {
+  width: min(400px, 100vw);
+  max-width: none;
+  max-height: 100dvh;
+  border: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.web-frame .design-layer.drawer .layer-inner {
+  padding: 0 21px 22px;
+}
+
+.web-frame .design-layer.drawer .layer-heading {
+  min-height: 50px;
+  margin: 0;
+  padding-top: 17px;
+  position: relative;
+}
+
+.web-frame .design-layer.drawer .layer-heading h2 {
+  font-size: 19px;
+  line-height: 29px;
+}
+
+.web-frame .design-layer.drawer .layer-heading button {
+  position: absolute;
+  top: 10px;
+  right: -10px;
+}
+
+.web-frame .design-layer.drawer .drawer-subtitle {
+  padding: 4px 21px 20px;
+  margin: 0 -21px;
+  min-height: 46px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notice-content {
+  padding: 46px 2px 20px;
+}
+
+.notice-content .layer-symbol {
+  width: 42px;
+  height: 42px;
+}
+
+.notice-content h3 {
+  margin: 19px 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.notice-content p {
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.notice-action {
+  min-width: 124px;
+  min-height: 38px;
+  margin-top: 35px;
+  font-size: 13px;
+}
+
+@media (width <= 760px) {
+  .web-frame .design-layer.search {
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .web-frame .palette .search-results {
+    max-height: calc(100dvh - 112px);
+  }
+
+  .web-frame .design-layer[data-panel="swap"] {
+    inset: auto 12px max(12px, env(safe-area-inset-bottom));
+    margin: 0;
+    width: auto;
+    max-height: calc(100dvh - 24px);
+    border-radius: 10px;
+  }
+
+  .admin-frame .design-layer.search {
+    margin: min(120px, 14.22dvh) auto auto;
+  }
+
+  .web-frame .design-layer.drawer {
+    width: 100vw;
+  }
+}

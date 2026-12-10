@@ -1,0 +1,45 @@
+{
+  "name": "@ai-live/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "\u7ec4\u4ef6\u5e93",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./button": "./src/components/ui/button.tsx",
+    "./utils": "./src/lib/cn.ts",
+    "./field": "./src/components/ui/field.tsx",
+    "./input": "./src/components/ui/input.tsx",
+    "./skeleton": "./src/components/ui/skeleton.tsx",
+    "./spinner": "./src/components/ui/spinner.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0",
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "^16.0.0",
+    "@testing-library/user-event": "^14.0.0",
+    "jsdom": "^27.0.0",
+    "stylelint": "^16.0.0",
+    "stylelint-config-standard": "^39.0.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "stylelint": "stylelint \"src/**/*.css\"",
+    "lint": "pnpm typecheck && pnpm stylelint"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.1.2",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
+    "tailwind-merge": "^3.0.0"
+  }
+}

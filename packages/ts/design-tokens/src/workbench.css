@@ -1,0 +1,41 @@
+/* Figma 2601:1304 · operating workbench. Scoped to this layout. */
+[data-workbench] {
+  --background: #f6f6f5;
+  --surface: #fff;
+  --workspace-chrome: #fff;
+  --workbench-menu-icon: #393938;
+  --popover: #fff;
+  --popover-foreground: #242423;
+  --workbench-menu-divider: #e8e8e5;
+  --workbench-search-ring: #7050bd;
+  --workbench-menu-shadow: 0 2px 5px rgb(0 0 0 / 7%), 0 8px 24px rgb(0 0 0 / 15%);
+  --workspace-warning-background: #f8eedc;
+  --workspace-warning-foreground: #865314;
+  --surface-subtle: #f2f2f0;
+  --foreground: #242423;
+  --muted-foreground: #5e5e5b;
+  --border: #dbdbd8;
+  --sidebar-border: #e8e8e5;
+  --primary: #6846b8;
+  --sidebar-active-background: #eae5f3;
+}
+
+.dark [data-workbench] {
+  --background: #161616;
+  --surface: #222;
+  --workspace-chrome: #161616;
+  --workbench-menu-icon: #d6d5d2;
+  --popover: #2c2c2c;
+  --popover-foreground: #f1f0ed;
+  --workbench-menu-divider: #343434;
+  --workspace-warning-background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  --workspace-warning-foreground: var(--warning);
+  --surface-subtle: #1c1c1c;
+  --foreground: #f1f0ed;
+  --muted-foreground: #b4b3b0;
+  --border: #3d3d3d;
+  --sidebar-border: #343434;
+  --workbench-search-ring: #bba3f3;
+  --primary: #bba3f3;
+  --sidebar-active-background: #382f48;
+}

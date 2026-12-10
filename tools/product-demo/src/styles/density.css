@@ -1,0 +1,734 @@
+/* stylelint-disable no-descending-specificity -- intentional scoped overrides for the shared frame. */
+
+/*
+ * 桌面端密度调整
+ *
+ * 评审样例沿用产品的视觉体系，只把桌面端的容器、控件和列表收紧到
+ * 常见 100% 浏览器缩放下的工作区密度。移动端继续使用 workspace.css
+ * 和各模块原有的断点规则。
+ */
+
+.design-sample {
+  --web-nav-width: 208px;
+  --web-toolbar-height: 64px;
+  --admin-toolbar-height: 56px;
+  --page-inline: 24px;
+  --content-gap: 16px;
+}
+
+@media (width > 760px) {
+  /* Web 框架 */
+
+  .workspace-frame.web-frame {
+    grid-template-columns: var(--web-nav-width) minmax(0, 1fr);
+    grid-template-rows: var(--web-toolbar-height) 1fr;
+  }
+
+  .web-frame .frame-toolbar {
+    gap: 12px;
+    padding-inline: 22px;
+  }
+
+  .web-frame .frame-main > div:where(
+      :not(.web-canvas, .admin-dashboard, .mobile-space, .planned-page)
+    ) {
+    margin: 20px;
+  }
+
+  .web-frame .nav-body {
+    gap: 16px;
+    padding: 18px 12px 12px;
+  }
+
+  .web-frame .nav-body nav {
+    gap: 2px;
+  }
+
+  .web-frame .work-switch {
+    min-height: 56px;
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
+
+  .web-frame .nav-row {
+    min-height: 36px;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 7px;
+  }
+
+  .web-frame .nav-body :where(nav) h3,
+  .web-frame .nav-section {
+    padding-inline: 10px;
+  }
+
+  .web-frame .nav-section {
+    margin-top: 12px;
+    padding-bottom: 3px;
+  }
+
+  .web-frame .nav-foot {
+    gap: 8px;
+  }
+
+  .web-frame .plan-box {
+    gap: 6px;
+    padding: 12px;
+  }
+
+  .web-frame .plan-box button {
+    height: 32px;
+  }
+
+  .web-frame .web-canvas {
+    gap: var(--content-gap);
+    padding: 22px var(--page-inline);
+  }
+
+  .web-frame .page-heading h1,
+  .web-frame .planned-page h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .web-frame .page-heading > button {
+    min-width: 104px;
+    height: 36px;
+  }
+
+  .web-frame .design-card {
+    padding: 16px;
+  }
+
+  .web-frame .design-card h2,
+  .web-frame .planned-page h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .web-frame .web-metrics,
+  .web-frame .web-mid,
+  .web-frame .web-lower {
+    gap: var(--content-gap);
+  }
+
+  .web-frame .metric {
+    min-height: 136px;
+    padding: 14px;
+  }
+
+  .web-frame .metric strong,
+  .web-frame .studio-metrics strong {
+    font-size: 28px;
+    line-height: 38px;
+  }
+
+  .web-frame .web-mid > .design-card {
+    min-height: 260px;
+  }
+
+  .web-frame .web-lower > .design-card {
+    min-height: 220px;
+  }
+
+  .web-frame .session-preview {
+    gap: 12px;
+    margin: 12px 0;
+  }
+
+  .web-frame .session-preview > div {
+    gap: 8px;
+  }
+
+  .web-frame .studio-canvas {
+    gap: 14px;
+    padding-top: 18px;
+  }
+
+  .web-frame .studio-metrics {
+    min-height: 88px;
+    padding: 14px 20px;
+  }
+
+  .web-frame .studio-layout {
+    gap: 14px var(--content-gap);
+  }
+
+  .web-frame .studio-video {
+    padding: 10px;
+  }
+
+  .web-frame .studio-products,
+  .web-frame .studio-script,
+  .web-frame .studio-activity {
+    padding: 14px;
+  }
+
+  .web-frame .planned-page {
+    padding: 32px var(--page-inline);
+  }
+
+  /* Admin 框架 */
+
+  .workspace-frame.admin-frame {
+    --admin-nav-min: 208px;
+
+    grid-template-rows: var(--admin-toolbar-height) 1fr;
+  }
+
+  .admin-frame .admin-bar {
+    padding-inline: 20px;
+  }
+
+  .admin-frame .frame-nav {
+    top: var(--admin-toolbar-height);
+    height: calc(100svh - var(--admin-toolbar-height));
+  }
+
+  .admin-frame .admin-brand {
+    gap: 10px;
+  }
+
+  .admin-frame .admin-bar .search-trigger,
+  .admin-frame .admin-bar .languages,
+  .admin-frame .theme-options {
+    height: 34px;
+  }
+
+  .admin-frame .admin-bar .search-trigger {
+    width: 252px;
+    margin-right: 4px;
+  }
+
+  .admin-frame .admin-bar .avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .admin-frame .nav-body.admin-nav {
+    gap: 2px;
+    padding: 12px;
+  }
+
+  .admin-frame .admin-nav > .nav-scroll {
+    margin-block-start: 4px;
+  }
+
+  .admin-frame .admin-nav .nav-row {
+    min-height: 34px;
+    padding-block: 5px;
+  }
+
+  .admin-frame .admin-nav .nav-row.level-1 {
+    padding-left: 20px;
+  }
+
+  .admin-frame .admin-nav .nav-row.level-2,
+  .admin-frame .admin-subnav .nav-row {
+    min-height: 30px;
+    padding-block: 5px;
+  }
+
+  .admin-frame .ops-badge {
+    min-height: 46px;
+    padding: 5px 10px;
+  }
+
+  .admin-frame .admin-page-head {
+    min-height: 64px;
+    padding-block: 8px;
+  }
+
+  .admin-frame .admin-head-row {
+    gap: 10px;
+  }
+
+  .admin-frame .admin-head-row h1 {
+    font-size: 20px;
+    line-height: 26px;
+  }
+
+  .admin-frame .admin-data {
+    gap: 14px;
+    padding-block: 14px 28px;
+  }
+
+  .admin-frame .admin-metrics > div {
+    min-height: 94px;
+    padding: 6px 16px 10px;
+  }
+
+  .admin-frame .admin-metrics strong {
+    font-size: 25px;
+    line-height: 36px;
+  }
+
+  .admin-frame .admin-primary,
+  .admin-frame .report-grid {
+    gap: 14px;
+  }
+
+  .admin-frame .admin-card {
+    padding: 14px 16px;
+  }
+
+  .admin-frame .customer-filters {
+    margin-block: 7px;
+  }
+
+  .admin-frame .customer-table td {
+    height: 56px;
+  }
+
+  .admin-frame .session-row {
+    padding-block: 9px;
+  }
+
+  .admin-frame .mg-page .admin-page-head {
+    min-height: 64px;
+  }
+
+  .admin-frame .mg-panel-head {
+    padding: 14px 16px 12px;
+  }
+
+  .admin-frame .mg-tools {
+    padding: 0 16px 12px;
+  }
+
+  .admin-frame .mg-table :is(td, th) {
+    padding-block: 10px;
+  }
+
+  .admin-frame .mg-table :is(td, th):first-child {
+    padding-inline-start: 16px;
+  }
+
+  .admin-frame .mg-table :is(td, th):last-child {
+    padding-inline-end: 16px;
+  }
+
+  /* Web 端声音页 */
+
+  .v-web {
+    height: calc(100dvh - var(--web-toolbar-height));
+  }
+
+  .v-detail,
+  .v-avatar-blank {
+    min-height: calc(100dvh - var(--web-toolbar-height));
+  }
+
+  .v-web h1,
+  .v-detail h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .v-web h2,
+  .v-detail h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .v-page-head {
+    min-height: 88px;
+    padding: 18px var(--page-inline) 12px;
+  }
+
+  .v-btn {
+    min-height: 36px;
+    padding: 7px 13px;
+    font-size: 13px;
+  }
+
+  .v-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .v-tab-wrap,
+  .v-scroll {
+    padding-inline: var(--page-inline);
+  }
+
+  .v-tabs {
+    gap: 24px;
+  }
+
+  .v-tabs button {
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  .v-filters {
+    gap: 10px;
+    padding: 14px var(--page-inline);
+  }
+
+  .v-search,
+  .v-filters select,
+  .v-admin-filters select,
+  .v-form :is(input:not([type="file"]), select),
+  .v-decision textarea {
+    min-height: 36px;
+  }
+
+  .v-search input {
+    height: 34px;
+  }
+
+  .v-row {
+    min-height: 72px;
+    gap: 12px;
+  }
+
+  .v-preview-trigger,
+  .v-preview-static,
+  .v-disc {
+    width: 40px;
+    height: 40px;
+  }
+
+  .v-row-body {
+    grid-template-columns: minmax(0, 1fr) 86px 108px 18px;
+    gap: 10px;
+  }
+
+  .v-voice-label {
+    gap: 3px;
+  }
+
+  .v-voice-label b {
+    font-size: 15px;
+  }
+
+  .v-voice-label small {
+    font-size: 12px;
+  }
+
+  .v-public .v-row {
+    min-height: 60px;
+    gap: 12px;
+  }
+
+  .v-public .v-preview-trigger {
+    width: 36px;
+    height: 36px;
+  }
+
+  .v-public .v-row-body {
+    grid-template-columns: minmax(0, 1fr) 80px 84px 18px;
+    gap: 10px;
+  }
+
+  .v-badge {
+    padding: 3px 8px;
+    font-size: 11px;
+    line-height: 17px;
+  }
+
+  .v-mine-count {
+    padding-block: 14px;
+  }
+
+  .v-list-end {
+    min-height: 48px;
+    padding: 12px;
+  }
+
+  .v-dock {
+    min-height: 64px;
+    gap: 12px;
+    padding: 10px var(--page-inline);
+  }
+
+  .v-transport-frame {
+    min-height: 72px;
+    padding: 10px 14px;
+  }
+
+  .v-detail {
+    padding: 18px var(--page-inline) 28px;
+  }
+
+  .v-person {
+    gap: 12px;
+    margin-top: 14px;
+    padding-bottom: 14px;
+  }
+
+  .v-person > i {
+    width: 48px;
+    height: 48px;
+  }
+
+  .v-detail-grid {
+    margin-top: 14px;
+  }
+
+  .v-detail-grid article {
+    padding-right: 24px;
+  }
+
+  .v-facts {
+    padding-left: 24px;
+  }
+
+  .v-detail h2 {
+    margin-bottom: 14px;
+  }
+
+  .v-rule-section {
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+
+  .v-facts dl > div {
+    margin-bottom: 14px;
+  }
+
+  .v-events li {
+    gap: 10px;
+    padding-block: 8px 12px;
+  }
+
+  .v-state-box,
+  .v-status-box,
+  .v-callout {
+    padding: 14px;
+  }
+
+  .v-records-head {
+    margin-block: 14px 18px;
+  }
+
+  .v-records-table :is(th, td) {
+    padding: 11px 12px;
+  }
+
+  .design-layer[data-panel="voice-create"] {
+    width: min(520px, calc(100% - 24px));
+  }
+
+  .design-layer[data-panel="voice-create"] .layer-inner {
+    padding: 20px 20px 0;
+  }
+
+  .v-form {
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  .v-form-first {
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 120px;
+  }
+
+  .v-drop {
+    min-height: 128px;
+  }
+
+  .v-cost {
+    padding: 10px 12px;
+  }
+
+  .v-form-actions {
+    padding: 12px 20px;
+    margin-inline: -20px;
+  }
+
+  .v-inbox button {
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  /* Admin 声音审核 */
+
+  .v-admin {
+    min-height: calc(100svh - var(--admin-toolbar-height));
+    padding: 18px var(--page-inline) 28px;
+  }
+
+  .v-admin > h1 {
+    margin-bottom: 12px;
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .v-admin .v-tabs {
+    gap: 22px;
+    padding-inline: 16px;
+  }
+
+  .v-admin .v-tabs button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .v-admin-filters {
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .v-admin-filters .v-search {
+    min-width: 148px;
+  }
+
+  .v-admin-filters select {
+    min-width: 100px;
+  }
+
+  .v-queue th {
+    height: 32px;
+  }
+
+  .v-queue td {
+    height: 54px;
+  }
+
+  .v-queue :is(th, td):first-child {
+    padding-left: 16px;
+  }
+
+  .v-queue-foot {
+    padding: 10px 16px;
+  }
+
+  .v-review-head {
+    margin-block: 12px;
+  }
+
+  .v-review-grid article {
+    padding: 16px;
+  }
+
+  .v-review-grid article > section + section {
+    margin-top: 14px;
+    padding-top: 14px;
+  }
+
+  .v-review-grid article h2 {
+    margin-bottom: 10px;
+  }
+
+  .v-admin .v-transport-frame {
+    min-height: 64px;
+    padding: 10px 12px;
+  }
+
+  .v-info-grid {
+    gap: 6px 18px;
+  }
+
+  .v-decision {
+    gap: 10px;
+    padding: 16px;
+  }
+
+  .v-decision textarea {
+    min-height: 68px;
+    padding: 8px 10px;
+  }
+
+  .v-decision-form,
+  .v-result {
+    gap: 10px;
+  }
+
+  .v-callout {
+    padding: 10px 12px;
+  }
+
+  /* 公共控件与浮层 */
+
+  .web-frame .bar-action,
+  .admin-frame .bar-action {
+    min-height: 34px;
+    padding-block: 6px;
+  }
+
+  .design-layer {
+    border-radius: 10px;
+  }
+
+  .design-layer:not([data-panel="voice-create"]) .layer-inner {
+    padding: 14px 16px 16px;
+  }
+
+  .design-layer .layer-heading {
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .design-layer .layer-heading > button {
+    width: 30px;
+    height: 30px;
+  }
+
+  .design-layer .layer-row {
+    min-height: 36px;
+    gap: 10px;
+    padding: 6px 8px;
+  }
+
+  .design-layer .panel-note,
+  .design-layer .panel-buttons {
+    padding-top: 12px;
+    margin-top: 8px;
+  }
+
+  .design-layer .pref-fields {
+    gap: 14px;
+    margin-block: 16px;
+  }
+
+  .design-layer.menu {
+    width: min(300px, calc(100vw - 16px));
+  }
+
+  .design-layer.drawer {
+    width: min(400px, 100%);
+  }
+
+  .design-layer.nav {
+    width: min(264px, 90vw);
+  }
+
+  .palette-input {
+    height: 52px;
+  }
+
+  .palette-input input {
+    height: 38px;
+  }
+
+  .palette-caption {
+    min-height: 38px;
+  }
+
+  .palette-option {
+    min-height: 42px;
+  }
+}
+
+@media (width > 760px) and (width <= 1200px) {
+  .workspace-frame.web-frame {
+    --web-nav-width: 200px;
+  }
+
+  .workspace-frame.admin-frame {
+    --admin-nav-min: 196px;
+  }
+
+  .web-frame .web-canvas,
+  .v-page-head,
+  .v-detail,
+  .v-admin {
+    --page-inline: 20px;
+  }
+
+  .web-frame .web-canvas {
+    padding-inline: 20px;
+  }
+}

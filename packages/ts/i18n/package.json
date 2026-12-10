@@ -1,0 +1,30 @@
+{
+  "name": "@ai-live/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "description": "\u7ffb\u8bd1\u3001\u8bed\u8a00\u5207\u6362\u3001Intl \u683c\u5f0f\u5316",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages": "./src/messages.ts",
+    "./format": "./src/format.ts",
+    "./locales/*": "./locales/*",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0",
+    "next-intl": "^4.15.1",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependencies": {
+    "next-intl": "^4.0.0",
+    "react": "^19.0.0"
+  }
+}

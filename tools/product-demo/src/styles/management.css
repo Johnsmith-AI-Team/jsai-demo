@@ -1,0 +1,818 @@
+.mg-page {
+  min-width: 0;
+}
+
+.mg-content {
+  align-content: start;
+}
+
+.mg-page .admin-page-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 72px;
+}
+
+.mg-page .admin-head-row h1 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+:where(.mg-page) .admin-head-row > button {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 32px;
+  height: 32px;
+  padding: 5px 12px;
+  color: var(--primary-foreground);
+  font-size: 13px;
+}
+
+:where(.mg-page) .admin-head-row > button:where(.bg-surface) {
+  color: var(--foreground);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.mg-panel {
+  min-width: 0;
+  align-self: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.mg-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+
+.mg-panel-head h2,
+.mg-empty h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.mg-panel-head small,
+.mg-sub,
+.mg-identity small,
+.mg-role-options small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.mg-counter,
+.mg-muted,
+.mg-lock {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mg-panel :where(button, input, select),
+.mg-form :where(button, input, select) {
+  letter-spacing: 0;
+}
+
+.mg-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 14px;
+}
+
+.mg-search {
+  display: flex;
+  position: relative;
+  width: min(290px, 100%);
+  min-width: 0;
+  align-items: center;
+}
+
+.mg-search svg {
+  position: absolute;
+  inset-inline-start: 11px;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+
+.mg-search input {
+  padding-inline-start: 34px;
+  min-width: 0;
+}
+
+.mg-page select,
+.mg-form :where(select, input[type="date"], textarea),
+.mg-login select {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.mg-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 13px;
+}
+
+.mg-table :is(td, th) {
+  padding: 12px 14px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.mg-table :is(td, th):first-child {
+  padding-inline-start: 20px;
+}
+
+.mg-table :is(td, th):last-child {
+  padding-inline-end: 20px;
+}
+
+.mg-table th {
+  background: var(--surface-subtle);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  padding-block: 9px;
+}
+
+.mg-table tr:focus-within td,
+.mg-table tr:hover td {
+  background: color-mix(in srgb, var(--surface-subtle) 55%, var(--surface));
+}
+
+.mg-identity {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.mg-identity strong,
+.mg-role-options strong {
+  font-weight: 600;
+}
+
+.mg-mark {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 33px;
+  height: 33px;
+  border-radius: 7px;
+  background: var(--metric-tint);
+  color: var(--primary);
+}
+
+.mg-mark[data-hue="1"] {
+  background: var(--badge-success-background);
+  color: var(--badge-success-foreground);
+}
+
+.mg-mark[data-hue="2"],
+.mg-mark[data-hue="3"] {
+  background: var(--surface-subtle);
+  color: var(--muted-foreground);
+}
+
+.mg-status-dot {
+  width: 5px;
+  height: 5px;
+  background: currentcolor;
+  border-radius: 50%;
+  margin-inline-end: 5px;
+}
+
+.mg-actions,
+.mg-link,
+.mg-secondary,
+.mg-lock,
+.mg-footer {
+  display: flex;
+  align-items: center;
+}
+
+.mg-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mg-link,
+.mg-secondary {
+  gap: 3px;
+  min-height: 30px;
+  padding: 2px;
+  border-radius: 3px;
+  font-size: 13px;
+}
+
+.mg-link {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.mg-scope-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+}
+
+.mg-scope-action:is(:hover, :focus-visible) { color: var(--primary); }
+
+.mg-secondary {
+  color: var(--muted-foreground);
+}
+
+.mg-link:hover,
+.mg-secondary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mg-note-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+}
+
+.mg-note-button:hover {
+  color: var(--primary);
+  background: var(--sidebar-active-background);
+}
+
+tr[data-openable] {
+  cursor: pointer;
+}
+
+tr[data-openable]:hover td {
+  background: var(--surface-subtle);
+}
+
+.mg-empty {
+  padding: 38px 16px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  color: var(--muted-foreground);
+}
+
+.mg-role-layout,
+.mg-resource-layout {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+}
+
+.mg-resource-layout {
+  grid-template-columns: minmax(235px, 0.55fr) minmax(0, 1.45fr);
+}
+
+.mg-role-options {
+  display: grid;
+  gap: 4px;
+  padding: 0 10px 12px;
+}
+
+.mg-role-options button {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
+}
+
+.mg-role-options button:hover {
+  background: var(--surface-subtle);
+}
+
+.mg-role-options button[aria-pressed="true"] {
+  background: var(--sidebar-active-background);
+  color: var(--primary);
+}
+
+.mg-tick {
+  margin-inline-start: auto;
+}
+
+.mg-lock {
+  gap: 5px;
+}
+
+.mg-perms > div {
+  display: grid;
+  grid-template-columns: minmax(88px, 1fr) repeat(3, minmax(74px, 0.8fr));
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
+}
+
+.mg-perms label,
+.mg-radios label,
+.mg-check-list label,
+.mg-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.mg-perms label:where(:has(:disabled)) {
+  color: var(--muted-foreground);
+}
+
+.mg-page input:is([type="checkbox"], [type="radio"]),
+.mg-form input:is([type="checkbox"], [type="radio"]) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--primary);
+}
+
+.mg-form .mg-switch {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+}
+
+.mg-switch input[role="switch"] {
+  width: 34px;
+  height: 20px;
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--muted);
+  cursor: pointer;
+}
+
+.mg-switch input[role="switch"]::after {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  transition: transform var(--motion) var(--ease);
+}
+
+.mg-switch input[role="switch"]:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.mg-switch input[role="switch"]:checked::after {
+  transform: translateX(14px);
+  background: var(--primary-foreground);
+}
+
+.mg-balances {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+
+.mg-balances > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px;
+  flex: 1 1 160px;
+}
+
+.mg-balances svg {
+  color: var(--primary);
+}
+
+.mg-balances span,
+.mg-balance-preview span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.mg-balances strong {
+  grid-column: 1/-1;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.mg-number,
+.mg-balances,
+.mg-counter {
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-allocation {
+  display: grid;
+  gap: 16px;
+  padding: 0 20px 20px;
+}
+
+.mg-form-body > label,
+.mg-two > label,
+.mg-allocation > label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mg-balance-preview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+}
+
+.mg-login {
+  width: min(460px, 100%);
+}
+
+.design-layer[data-panel^="management"] {
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(86dvh, 830px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.design-layer[data-panel="management-wide"] {
+  width: min(600px, calc(100vw - 32px));
+}
+
+.design-layer[data-panel^="management"] .layer-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: inherit;
+  padding: 0;
+}
+
+.design-layer[data-panel^="management"] .layer-heading {
+  margin: 0;
+  padding: 18px 22px 14px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.design-layer[data-panel^="management"] .layer-heading h2 {
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.mg-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mg-form-body {
+  display: grid;
+  gap: 17px;
+  padding: 18px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mg-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.mg-form
+  :where(input, textarea, select):not([type="radio"], [type="checkbox"]) {
+  width: 100%;
+}
+
+.mg-form input[readonly] {
+  background: var(--surface-subtle);
+  color: var(--muted-foreground);
+}
+
+.mgfieldset {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mgfieldset legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mg-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+:where(.mgfieldset) .mg-perms > div {
+  padding-inline: 0;
+  min-height: 36px;
+}
+
+.mg-picker {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.mg-picker-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mg-picker-tools .mg-search {
+  max-width: 70%;
+}
+
+.mg-check-list {
+  max-height: 182px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mg-check-list label {
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.mg-check-list label:hover {
+  background: var(--surface-subtle);
+}
+
+.mg-check-list small {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+
+.mg-selected {
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted-foreground);
+}
+
+.mg-footer {
+  justify-content: flex-end;
+  flex: none;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.mg-error {
+  color: var(--destructive);
+  font-size: 13px;
+}
+
+.mg-form > .mg-error {
+  padding: 0 22px 10px;
+}
+
+.mg-facts {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.mg-facts > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 0.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mg-facts dt {
+  color: var(--muted-foreground);
+}
+
+.mg-facts dd {
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+@media (width <= 1040px) {
+  .mg-resource-layout, .mg-role-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mg-role-options {grid-template-columns: repeat(2, minmax(0,1fr));}
+}
+
+@media (width <= 760px) {
+  .mg-page .admin-page-head {
+    min-height: 56px;
+    padding: 9px 16px;
+  }
+
+  .mg-page .admin-head-row h1 {
+    font-size: 19px;
+  }
+
+  .mg-role-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mg-role-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mg-role-options .mg-mark {
+    display: none;
+  }
+}
+
+@media (width <= 640px) {
+  .mg-panel-head {
+    padding: 14px;
+  }
+
+  .mg-tools {
+    padding: 0 14px 12px;
+  }
+
+  .mg-tools .mg-search {
+    width: auto;
+    flex: 1 1 135px;
+  }
+
+  .mg-table,
+  .mg-table tbody {
+    display: block;
+  }
+
+  .mg-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mg-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 15px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .mg-table tbody td {
+    display: flex;
+    align-items: center;
+    padding: 0;
+    gap: 4px;
+    border: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .mg-table td:not(:first-child, :last-child)::before {
+    content: attr(data-label);
+    color: var(--muted-foreground);
+  }
+
+  .mg-table td:first-child,
+  .mg-table td:last-child {
+    width: 100%;
+    padding-inline: 0;
+  }
+
+  .mg-actions {
+    gap: 8px 16px;
+  }
+
+  .mg-table .mg-identity {
+    font-size: 14px;
+  }
+
+  .mg-perms > div {
+    grid-template-columns: minmax(60px, 1fr) repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+
+  .mg-perms label {
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .mg-two {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .design-layer[data-panel^="management"] {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    margin: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .design-layer[data-panel^="management"] .layer-heading {
+    padding: 14px 16px;
+  }
+
+  .mg-form-body {
+    padding: 14px 16px;
+  }
+
+  .mg-footer {
+    padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .mg-footer button {
+    min-height: 42px;
+  }
+
+  .mg-check-list {
+    max-height: 160px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .design-layer[data-panel^="management"][open],
+  .design-layer[data-panel="organization"][open] {
+    animation: mg-enter 180ms var(--ease) both;
+  }
+
+  .mg-content {
+    animation: mg-arrive 180ms var(--ease);
+  }
+
+  @keyframes mg-enter {
+    from {
+      opacity: 0;
+      transform: translateY(7px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes mg-arrive {
+    from {
+      opacity: 0.3;
+      transform: translateY(3px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-content,
+  .design-layer[data-panel^="management"][open],
+  .design-layer[data-panel="organization"][open] {
+    animation: none;
+  }
+
+  .mg-switch input[role="switch"]::after {
+    transition: none;
+  }
+}

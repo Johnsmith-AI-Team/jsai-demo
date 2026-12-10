@@ -1,0 +1,6 @@
+{
+  "fileKey": "8CXP3jx6wFXFOqCLxMGdyW",
+  "designNodeIds": ["15:4", "15:6"],
+  "mappingStatus": "curated-semantic-subset",
+  "notes": "Current implementation covers semantic tokens used by the four applications. Figma synchronization is outside the current chapter scope."
+}

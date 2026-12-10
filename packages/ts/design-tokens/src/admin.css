@@ -1,0 +1,40 @@
+/* Figma Admin v0.2，3060:228 / 2985:811。只在正式后台使用此主题。 */
+.admin-frame, .access-recovery {
+  --background: #f6f5f9;
+  --surface: #fff;
+  --popover: var(--surface);
+  --foreground: #242423;
+  --muted-foreground: #5e5e5b;
+  --surface-subtle: #f2f2f0;
+  --border: #dbdbd8;
+  --badge-info-foreground: #35658b;
+  --badge-info-background: #e7eff5;
+  --sidebar-background: #fff;
+  --sidebar-active-background: #eae5f3;
+  --sidebar-active-indicator: #6846b8;
+  --primary: var(--sidebar-active-indicator);
+  --ring: #7050bd;
+  --admin-metric-emphasis: #f0ebf7;
+  --admin-hairline: #e8e8e5;
+  --admin-drawer-backdrop: #b7b6ba;
+  --overlay-backdrop: rgb(22 22 22 / 40%);
+  --float-shadow: rgb(0 0 0 / 16%);
+}
+
+.dark .admin-frame, .dark .access-recovery {
+  --background: #161616;
+  --surface: #222;
+  --admin-hairline: var(--border);
+  --admin-drawer-backdrop: #35343a;
+  --foreground: #f1f0ed;
+  --muted-foreground: #b4b3b0;
+  --surface-subtle: #1c1c1c;
+  --border: #3d3d3d;
+  --badge-info-foreground: #9ac4de;
+  --badge-info-background: #26343d;
+  --sidebar-background: #161616;
+  --sidebar-active-background: #382f48;
+  --sidebar-active-indicator: #bba3f3;
+  --ring: #bba3f3;
+  --admin-metric-emphasis: #382f48;
+}

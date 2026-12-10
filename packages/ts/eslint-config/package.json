@@ -1,0 +1,11 @@
+{
+  "name": "@ai-live/eslint-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "\u5171\u4eab ESLint \u89c4\u5219\uff1a\u524d\u7aef\u4f9d\u8d56\u8fb9\u754c\u4e0e\u8bf7\u6c42\u7ea6\u675f",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./boundaries": "./boundaries.js"
+  }
+}

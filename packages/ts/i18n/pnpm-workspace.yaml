@@ -1,0 +1,7 @@
+# 本包独立安装（D3：根目录不放依赖管理文件）
+# pnpm 11 不再从 .npmrc 读取 auto-install-peers，需在这里声明，与锁文件一致
+autoInstallPeers: false
+# 与 apps/web 一致：next 的可选原生依赖不需要运行构建脚本
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
