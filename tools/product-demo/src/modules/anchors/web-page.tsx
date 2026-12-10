@@ -1,13 +1,22 @@
 "use client";
 import { useState } from "react";
 import { useLocale } from "@ai-live/i18n/react";
-import { MoreHorizontal, Star, Play } from "lucide-react";
+import {
+  MoreHorizontal,
+  Star,
+  Play,
+  Clapperboard,
+  ArrowRight,
+  Film,
+  Pin,
+  Layers,
+} from "lucide-react";
 import { useAccess } from "../../shared/scenario/admin-access-store";
 import { balance } from "../../shared/scenario/entitlements";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { DesignLayer } from "../../shared/components/design-layer";
 import { PageState } from "../../shared/components/ui";
-import { Filter, options } from "../admin/controls";
+import { normalized } from "../voices/model";
 import { Dialog, SearchField } from "../admin/management-ui";
 import { Tabs, useVoiceRoute } from "../voices/common";
 import { useVoiceWorkspace } from "../voices/web-page";
@@ -23,7 +32,13 @@ import {
 } from "./common";
 import { Player } from "./media-ui";
 import { library, recommended, userScope } from "./access";
-import { active, available, customerStatus } from "./rules";
+import {
+  active,
+  available,
+  customerStatus,
+  libraryGroup,
+  effective,
+} from "./rules";
 import { customerAction } from "./customer-model";
 import { usePublicFilters } from "./public-filters";
 import { Workbench } from "./workbench";
@@ -44,7 +59,7 @@ function HostLibrary({ w }: { w: Workspace }) {
     org = w.org,
     mine = s.anchors.clones.filter((a) => a.org === org),
     pubs = library(s, w),
-    { list, controls } = usePublicFilters(pubs);
+    { list, controls, reset } = usePublicFilters(pubs);
   const [search, find] = useState(""),
     [f, filter] = useState(""),
     [stars, onlyStars] = useState(false),
@@ -82,19 +97,29 @@ function HostLibrary({ w }: { w: Workspace }) {
     .filter(
       (a) =>
         a.name.toLowerCase().includes(search.trim().toLowerCase()) &&
-        (!f || customerStatus(a) === f),
+        (!f || libraryGroup(customerStatus(a)) === f),
     )
     .sort(
       (a, b) => Number(b.pinned) - Number(a.pinned) || b.updated - a.updated,
     );
+  const duplicate =
+    !!name.trim() &&
+    mine.some(
+      (a) =>
+        (view !== "rename" || a.id !== id) &&
+        normalized(a.name) === normalized(name),
+    );
   return (
-    <div className="an-web an-stack">
-      <div className="an-heading">
+    <div className="an-web an-stack an-library">
+      <div className="an-heading an-library-head">
         <div className="an-grow">
           <small>{u.customer.name}</small>
           <h1>{t("library")}</h1>
         </div>
-        <strong className="an-slot">{t("slots", { n: slots })}</strong>
+        <span className="an-slot">
+          <Layers size={15} aria-hidden="true" />
+          {t("slots", { n: slots })}
+        </span>
         <Action label="studio" onClick={() => show("studio")} />
         {u.manage && (
           <Action
@@ -115,65 +140,137 @@ function HostLibrary({ w }: { w: Workspace }) {
       />
       {tab === "mine" ? (
         <>
-          <div className="an-filters">
+          <div className="an-library-tools">
             <SearchField value={search} onChange={find} label={t("search")} />
-            <Filter value={f} set={filter} label={t("state")}>
-              {options([...new Set(mine.map(customerStatus))], t)}
-            </Filter>
+            <div className="an-pills" role="group" aria-label={t("state")}>
+              {[
+                "",
+                "draft",
+                "inProgress",
+                "ready",
+                "needsChanges",
+                "inactive",
+              ].map((group) => (
+                <button
+                  key={group}
+                  type="button"
+                  aria-pressed={f === group}
+                  onClick={() => filter(group)}
+                >
+                  {t(group || "allHosts")}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="an-cards">
-            {rows.map((a) => (
-              <article className="an-card" key={a.id}>
-                <button
-                  className="an-cover"
-                  style={{
-                    backgroundImage: a.poster && "url(" + a.poster + ")",
-                  }}
-                  data-tone={a.id.charCodeAt(a.id.length - 1) % 4}
-                  onClick={() => update({ anchor: a.id })}
-                  aria-label={a.name}
-                >
-                  <State value={customerStatus(a)} />
-                </button>
-                <div className="an-card-body">
-                  <div className="an-row">
-                    <button
-                      className="mg-link an-grow"
-                      onClick={() => update({ anchor: a.id })}
-                    >
-                      {a.pinned ? "★ " : ""}
-                      {a.name}
-                    </button>
-                    {u.manage && (
-                      <button
-                        aria-label={t("more") + " " + a.name}
-                        onClick={() => open("menu", a)}
-                      >
-                        <MoreHorizontal size={18} />
-                      </button>
+            {rows.map((a) => {
+              const status = customerStatus(a);
+              const group = libraryGroup(status);
+              const action =
+                status === "rejected"
+                  ? "reviewResult"
+                  : group === "needsChanges"
+                    ? "inspectBlock"
+                    : group === "inProgress"
+                      ? "inspectProgress"
+                      : status === "blocked"
+                        ? "inspectBlock"
+                        : "openClips";
+              return (
+                <article className="an-card an-host-card" key={a.id}>
+                  <div
+                    className="an-cover"
+                    style={{
+                      backgroundImage: a.poster && "url(" + a.poster + ")",
+                    }}
+                    data-tone={a.id.charCodeAt(a.id.length - 1) % 4}
+                  >
+                    <span className="an-photo-status">
+                      <State value={status} />
+                    </span>
+                    {a.pinned && (
+                      <Pin
+                        size={16}
+                        className="an-pin"
+                        aria-label={t("pinHost")}
+                      />
                     )}
                   </div>
-                  <small>
-                    {t("clipCount", {
-                      n: a.clips.filter(available).length,
-                      total: a.clips.length,
-                    })}{" "}
-                    ·{" "}
-                    {a.paid && a.batches.some(active)
-                      ? t("expand")
-                      : a.common
-                        ? t("common")
-                        : "—"}
-                  </small>
-                  {a.note && <small>{a.note}</small>}
-                </div>
-              </article>
-            ))}
+                  <div className="an-card-body">
+                    <div className="an-row">
+                      <button
+                        className="mg-link an-grow an-host-link"
+                        onClick={() => update({ anchor: a.id })}
+                      >
+                        {a.name}
+                      </button>
+                      {u.manage && (
+                        <button
+                          className="an-host-menu"
+                          aria-label={t("more") + " " + a.name}
+                          onClick={() => open("menu", a)}
+                        >
+                          <MoreHorizontal size={18} />
+                        </button>
+                      )}
+                    </div>
+                    <small className="an-card-metadata">
+                      <Film size={14} aria-hidden="true" />
+                      {t("clipCount", {
+                        n: a.clips.filter(available).length,
+                        total: a.clips.length,
+                      })}
+                    </small>
+                    <small>
+                      {a.paid && a.batches.some(active)
+                        ? t("expand")
+                        : a.common
+                          ? t("common")
+                          : t("missingFallback")}
+                    </small>
+                    {a.note && (
+                      <small className="an-card-note" title={a.note}>
+                        {a.note}
+                      </small>
+                    )}
+                    <span className="an-card-next">
+                      {t(action)} <ArrowRight size={15} aria-hidden="true" />
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
           </div>
           {!rows.length && (
-            <p className="an-section">
-              {t(mine.length ? "noResults" : "empty")}
-            </p>
+            <div className="an-empty an-empty-state">
+              <Clapperboard size={28} aria-hidden="true" />
+              <strong>{t(mine.length ? "noResults" : "emptyLibrary")}</strong>
+              {mine.length ? (
+                <Action
+                  label="clearFilters"
+                  onClick={() => {
+                    find("");
+                    filter("");
+                  }}
+                />
+              ) : (
+                <>
+                  <p>
+                    {t("firstUploadHint", {
+                      n: effective(s.anchors, org).mainSeconds,
+                    })}
+                  </p>
+                  {u.manage && (
+                    <Action
+                      label="create"
+                      onClick={() =>
+                        slots ? open("create") : notify(t("noSlots"))
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </div>
           )}
         </>
       ) : (
@@ -187,7 +284,7 @@ function HostLibrary({ w }: { w: Workspace }) {
                 (c) => c.id === h.common && available(c),
               );
               return (
-                <article className="an-card" key={h.id}>
+                <article className="an-card an-host-card" key={h.id}>
                   <button
                     className="an-cover"
                     style={
@@ -210,7 +307,9 @@ function HostLibrary({ w }: { w: Workspace }) {
                       {t(h.multi ? "multi" : "single")} ·{" "}
                       {h.clips.filter(available).length}
                     </span>
-                    <Play size={20} />
+                    <span className="an-play-mark">
+                      <Play size={16} fill="currentColor" aria-hidden="true" />
+                    </span>
                   </button>
                   <div className="an-card-body">
                     <div className="an-row">
@@ -252,6 +351,12 @@ function HostLibrary({ w }: { w: Workspace }) {
                         {t("voice")} · {localized(voice.name, locale)}
                       </small>
                     )}
+                    {h.multi && (
+                      <button className="an-card-next" onClick={() => see(h)}>
+                        {t("viewClips")}
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </article>
               );
@@ -259,7 +364,14 @@ function HostLibrary({ w }: { w: Workspace }) {
           </div>
           {!publicRows.length && (
             <p className="an-empty" role="status">
-              {t("noResults")}
+              {t("noResults")}{" "}
+              <Action
+                label="clearFilters"
+                onClick={() => {
+                  reset();
+                  onlyStars(false);
+                }}
+              />
             </p>
           )}
         </>
@@ -335,6 +447,8 @@ function HostLibrary({ w }: { w: Workspace }) {
         (["create", "copy", "rename"] as const).some((k) => k === view) && (
           <Dialog
             title={t(view)}
+            disabled={!name.trim() || duplicate}
+            error={duplicate ? t("invalidName") : undefined}
             close={() => show("")}
             save={async () => {
               let target = id;
@@ -357,6 +471,7 @@ function HostLibrary({ w }: { w: Workspace }) {
           >
             <div className="an-stack">
               {view === "copy" && <p>{t("copyHelp")}</p>}
+              {view === "create" && <p>{t("draftCost")}</p>}
               <Field label="name">
                 <input
                   required

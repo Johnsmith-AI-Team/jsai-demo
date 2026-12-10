@@ -1,5 +1,44 @@
 // Each row is a single message in Simplified Chinese, English and Japanese.
 const rows = `library|主播库|Host library|配信者ライブラリ
+portalTitle|数字人直播工作空间|Digital host workspace|デジタル配信ワークスペース
+portalIntro|选择工作身份，体验从准备主播到开播前检查的完整流程。|Choose a workspace to prepare a host, review footage or check a show before going live.|利用する画面を選んで、配信者の準備から素材審査、配信前チェックまで体験できます。
+portalWeb|客户工作台|Customer workspace|顧客ワークスペース
+portalAdmin|运营管理后台|Operations console|運営管理コンソール
+portalWebHint|管理专属主播、搭配声音，为直播准备商品片段。|Manage your hosts, pair voices and prepare product clips for a show.|自社の配信者と音声を選び、商品ごとのクリップを準備します。
+portalAdminHint|审核客户素材、管理公共主播，跟进训练异常。|Review customer footage, maintain public hosts and resolve training issues.|顧客の素材を審査し、公開配信者と学習エラーを管理します。
+portalLanguage|界面语言|Interface language|表示言語
+portalData|演示操作仅保存在当前浏览器。|Demo changes are saved in this browser.|デモの操作内容はこのブラウザに保存されます。
+filterMore|更多筛选|More filters|詳細フィルター
+allHosts|全部主播|All hosts|すべての配信者
+inProgress|审核或训练中|In review or training|審査・学習中
+needsChanges|需修改或失败|Needs attention|修正が必要
+inactive|已停用或禁用|Inactive|停止中
+openClips|管理片段|Manage clips|クリップを管理
+viewClips|查看全部片段|View all clips|クリップ一覧
+rejectionsResolved|已处理本批驳回片段。重新提交时，已通过的片段可免审。|Rejected clips have been addressed. Approved clips keep their review when you resubmit.|差し戻しクリップへの対応が完了しました。再提出時に承認済みクリップの再審査は不要です。
+reviewResult|查看审核结果|View review result|審査結果を確認
+inspectProgress|查看进度|View progress|進捗を確認
+inspectBlock|查看原因|View reason|理由を確認
+emptyLibrary|还没有复刻主播|No cloned hosts yet|複製配信者はまだいません
+firstUpload|先上传一段主视频|Start with a main video|メイン動画を追加
+firstUploadHint|上传至少一条 {n} 秒的真人讲品视频，即可提交首次训练。|Upload one presenter video of at least {n} seconds to submit your first training batch.|初回学習の申請には、{n} 秒以上の商品紹介動画を1本アップロードしてください。
+missingFallback|尚未设置通用片段|No fallback selected|共通クリップ未設定
+mainReady|这条视频已满足初训要求，训练成功后将成为默认通用片段。|This video qualifies for initial training and will become the fallback clip when training succeeds.|この動画で初回学習を申請できます。学習が完了すると既定の共通クリップになります。
+chooseBackdrop|直播间需要更换背景吗？|Will you change the background during shows?|配信の背景を変更しますか？
+keepSceneHelp|使用原视频的拍摄场景，请保持各片段背景一致。|Use the recorded setting. All clips should share the same background.|動画の撮影背景を使います。各クリップの撮影背景を統一してください。
+useGreenHelp|所有片段使用纯色绿幕拍摄，运营人员会协助处理边缘。|Film every clip on a green screen. The review team will refine the edges.|全クリップを単色のグリーンバックで撮影してください。輪郭は運営が調整します。
+asrHelp|识别的讲解词可用于编写商品脚本。识别失败时仍可训练主播。|Use the transcript in product scripts. Host training continues if transcription fails.|抽出した文章は商品台本に使えます。文字起こしに失敗しても配信者の学習は続行します。
+pickHostHint|选择一位主播，查看形象并搭配声音。|Choose a host to preview their appearance and pair a voice.|配信者を選んで、映像を確認し音声を組み合わせてください。
+pickHostTitle|预览所选主播|Selected host preview|選択した配信者のプレビュー
+noHosts|当前组织暂无可选主播|No hosts available to this organization|この組織で選べる配信者はいません
+showSetup|本场配置|Show setup|今回の配信設定
+productClips|商品与讲解片段|Products and clips|商品と紹介クリップ
+pendingCount|还有 {n} 条片段待审|{n} clips awaiting review|未審査のクリップ {n} 件
+reviewClips|片段审核|Clip review|クリップ審査
+onlyPending|仅看待审|Show pending clips|未審査のみ
+reviewedCount|已审 {n} / {total}|Reviewed {n} of {total}|審査済み {n} / {total}
+rejectedOnly|仅看驳回片段|Show rejected clips|差し戻しのみ
+draftCost|创建时保存为草稿，首次提交训练占用 1 个名额。|Creation saves a draft. One slot is used when you submit initial training.|作成時は下書きとして保存し、初回学習の提出時に1枠を使用します。
 mine|我的复刻主播|My cloned hosts|自社の複製配信者
 public|公共主播库|Public hosts|公開配信者
 reviewDesk|复刻主播审核|Clone review|複製配信者の審査
@@ -279,7 +318,7 @@ skipReview|所选片段均已通过，重提后直接待提训。|All selected c
 rejection|本批 {n} 条驳回，{m} 条已通过免重审。请删改驳回项后重提。|{n} clips rejected. {m} approvals retained. Remove or replace rejected clips and resubmit.|差し戻し {n} 件、承認済み {m} 件。対象動画を削除・修正して再提出してください。
 favorites|仅看已收藏|Favorites only|お気に入りのみ
 star|收藏 / 取消收藏|Toggle favorite|お気に入りを切替
-studio|直播间选主播与开播校验模拟|Studio preflight simulator|配信前チェック
+studio|选主播与播前检查|Studio preflight simulator|配信前チェック
 selectHost|选择主播|Select a host|配信者を選択
 changeHost|切换主播将清空本场片段映射，确认切换？|Switch hosts and clear this show's clip selections?|配信者を切り替えて今回のクリップ設定を消去しますか？
 changeBg|更换背景|Replace background|背景を変更

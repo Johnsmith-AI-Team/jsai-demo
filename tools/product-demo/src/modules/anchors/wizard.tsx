@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Image as ImageIcon, ScanLine } from "lucide-react";
 import { useLocale } from "@ai-live/i18n/react";
 import { DesignLayer } from "../../shared/components/design-layer";
 import { useAccess } from "../../shared/scenario/admin-access-store";
@@ -109,7 +109,9 @@ export function Wizard({
             <>
               {!locked(a) && (
                 <p className={!main ? "mc-danger" : ""}>
-                  {t("mainHint", { n: limits.mainSeconds })}
+                  {t(main && chosen.length === 1 ? "mainReady" : "mainHint", {
+                    n: limits.mainSeconds,
+                  })}
                 </p>
               )}
               {chosen.length > 0 &&
@@ -181,19 +183,49 @@ export function Wizard({
                   {t("locked")} · {cfg.faceFeatureId}
                 </p>
               )}
-              <Select
-                label="background"
-                value={cfg.mode}
-                values={locked(a) ? [cfg.mode] : ["scene", "green"]}
-                display={(k) => t(k === "green" ? "transparent" : k)}
-                change={(v) => config({ ...cfg, mode: v as "green" | "scene" })}
-              />
+              {locked(a) ? (
+                <p className="an-slot">
+                  {t("background")} · {t(cfg.mode)}
+                </p>
+              ) : (
+                <fieldset className="an-backdrops">
+                  <legend>{t("chooseBackdrop")}</legend>
+                  {(["scene", "green"] as const).map((mode) => {
+                    const Icon = mode === "scene" ? ImageIcon : ScanLine;
+                    return (
+                      <label key={mode} data-active={cfg.mode === mode}>
+                        <input
+                          type="radio"
+                          name="anchor-backdrop"
+                          value={mode}
+                          checked={cfg.mode === mode}
+                          onChange={() => config({ ...cfg, mode })}
+                        />
+                        <Icon aria-hidden="true" size={19} />
+                        <span>
+                          <strong>
+                            {t(mode === "scene" ? "scene" : "transparent")}
+                          </strong>
+                          <small>
+                            {t(
+                              mode === "scene"
+                                ? "keepSceneHelp"
+                                : "useGreenHelp",
+                            )}
+                          </small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
               <FaceInput config={cfg} change={config} />
               <Tick
                 label="asr"
                 value={cfg.asr}
                 change={(v) => config({ ...cfg, asr: v })}
               />
+              <small>{t("asrHelp")}</small>
               {cfg.asr && (
                 <Select
                   label="language"

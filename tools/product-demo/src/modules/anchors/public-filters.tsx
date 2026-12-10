@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { SlidersHorizontal, X } from "lucide-react";
+import { useId, useState } from "react";
 import { useLocale } from "@ai-live/i18n/react";
 import { Filter, options } from "../admin/controls";
 import { SearchField } from "../admin/management-ui";
@@ -9,6 +10,8 @@ import type { PublicAnchor } from "./types";
 import { Action, useText } from "./common";
 export function usePublicFilters(rows: PublicAnchor[], admin = false) {
   const [f, set] = useState<Record<string, string>>({}),
+    [expanded, expand] = useState(false),
+    panelId = useId(),
     t = useText(),
     s = useAccess(),
     locale = useLocale();
@@ -66,27 +69,63 @@ export function usePublicFilters(rows: PublicAnchor[], admin = false) {
     ).find((o) => o.code === id);
     return item ? localized(item.name, locale) : t(id);
   };
+  const pinned = admin ? ["publishState", "state"] : ["region", "mode"];
+  const additional = Object.keys(fields).filter((k) => !pinned.includes(k));
+  const applied = Object.entries(f).filter(([k, v]) => k !== "search" && v);
+  const reset = () => set({});
+  const control = (key: string) => (
+    <Filter
+      key={key}
+      label={t(key)}
+      value={f[key] ?? ""}
+      set={(value) => set((old) => ({ ...old, [key]: value }))}
+    >
+      {options(fields[key]!, (id) => label(key, id))}
+    </Filter>
+  );
   const controls = (
-    <div className="an-filters">
-      <SearchField
-        value={f.search ?? ""}
-        label={t("search")}
-        onChange={(search) => set({ ...f, search })}
-      />
-      {Object.entries(fields).map(([k, values]) => (
-        <Filter
-          key={k}
-          value={f[k] ?? ""}
-          label={t(k)}
-          set={(v) => set({ ...f, [k]: v })}
+    <div className="an-filter-box">
+      <div className="an-filters">
+        <SearchField
+          value={f.search ?? ""}
+          label={t("search")}
+          onChange={(search) => set((old) => ({ ...old, search }))}
+        />
+        {pinned.map(control)}
+        <button
+          type="button"
+          className="an-disclosure"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={() => expand(!expanded)}
         >
-          {options(values, (id) => label(k, id))}
-        </Filter>
-      ))}
-      {Object.values(f).some(Boolean) && (
-        <Action label="clearFilters" onClick={() => set({})} />
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          {t("filterMore")}
+        </button>
+        {Object.values(f).some(Boolean) && (
+          <Action label="clearFilters" onClick={reset} />
+        )}
+      </div>
+      <div id={panelId} className="an-extra-filters" hidden={!expanded}>
+        {additional.map(control)}
+      </div>
+      {!!applied.length && (
+        <div className="an-filter-tags">
+          {applied.map(([key, value]) => (
+            <button
+              key={key}
+              onClick={() => set((old) => ({ ...old, [key]: "" }))}
+              aria-label={
+                t("clearFilters") + " · " + t(key) + " · " + label(key, value)
+              }
+            >
+              {t(key)} · {label(key, value)}
+              <X size={13} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
-  return { list, controls, offline };
+  return { list, controls, offline, reset };
 }

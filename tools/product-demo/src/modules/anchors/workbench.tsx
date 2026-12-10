@@ -1,4 +1,5 @@
 "use client";
+import { Film, CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { useAccess } from "../../shared/scenario/admin-access-store";
 import { DataTable, Dialog, SearchField } from "../admin/management-ui";
@@ -96,6 +97,11 @@ export function Workbench({ w, a }: { w: Workspace; a: Clone }) {
           .length
       : 0;
   const counts = b?.snapshot ?? a.clips;
+  const canSubmit =
+    !busy &&
+    !a.disabled &&
+    !pendingRejections &&
+    a.clips.some((c) => !available(c) && c.review !== "rejected");
   return (
     <div className="an-web an-stack">
       <div className="an-heading">
@@ -145,17 +151,30 @@ export function Workbench({ w, a }: { w: Workspace; a: Clone }) {
         ))}
         <div>
           <small>{t("common")}</small>
-          <strong>{a.clips.find((c) => c.id === a.common)?.name ?? "—"}</strong>
+          <strong>
+            {a.clips.find((c) => c.id === a.common)?.name ??
+              t("missingFallback")}
+          </strong>
         </div>
       </div>
       {b?.status === "rejected" && (
-        <div className="an-alert">
-          {t("rejection", {
-            n: counts.filter((c) => c.review === "rejected").length,
-            m: counts.filter((c) => c.review === "approved").length,
-          })}{" "}
+        <div className="an-alert an-rejection" role="status">
+          <CircleAlert size={19} aria-hidden="true" />
+          <span>
+            {t(pendingRejections ? "rejection" : "rejectionsResolved", {
+              n: counts.filter((c) => c.review === "rejected").length,
+              m: counts.filter((c) => c.review === "approved").length,
+            })}
+          </span>
           {pendingRejections > 0 && (
-            <Action label="rejected" onClick={() => state("rejected")} />
+            <Action
+              label="rejectedOnly"
+              onClick={() => {
+                find("");
+                setLinked("");
+                state("rejected");
+              }}
+            />
           )}
         </div>
       )}
@@ -163,19 +182,15 @@ export function Workbench({ w, a }: { w: Workspace; a: Clone }) {
         <div className="an-row">
           <Action
             label="uploadFiles"
+            primary={!canSubmit && !busy}
             disabled={busy}
             onClick={() => open("upload")}
           />
           <Action
             label={b?.status === "rejected" ? "resubmit" : "wizard"}
-            primary
+            primary={canSubmit}
             title={pendingRejections ? "fixClips" : undefined}
-            disabled={
-              busy ||
-              a.disabled ||
-              pendingRejections > 0 ||
-              !a.clips.some((c) => !available(c) && c.review !== "rejected")
-            }
+            disabled={!canSubmit}
             onClick={() => show("wizard")}
           />
           {b?.status === "pending_review" && (
@@ -189,142 +204,172 @@ export function Workbench({ w, a }: { w: Workspace; a: Clone }) {
           )}
         </div>
       )}
-      <Panel>
-        <div className="an-filters">
-          <SearchField label={t("search")} value={search} onChange={find} />
-          <Filter label={t("state")} value={filter} set={state}>
-            {options(
-              [
-                "draft",
-                "approved",
-                "rejected",
-                "pending_review",
-                "training",
-                "ready",
-                "failed",
-              ],
-              t,
-            )}
-          </Filter>
-          <Filter label={t("bind")} value={linked} set={setLinked}>
-            {options(["bound", "unbound"], t)}
-          </Filter>
-          {manage && (
-            <>
-              <Action label="matchSku" onClick={() => show("sku")} />
-              <Action
-                label="remove"
-                disabled={busy || !visibleIds.length}
-                onClick={() => open("remove")}
-              />
-            </>
-          )}
+      {!a.clips.length ? (
+        <div className="an-empty an-empty-state">
+          <Film size={30} aria-hidden="true" />
+          <strong>{t(manage ? "firstUpload" : "clips")}</strong>
+          <p>
+            {t(manage ? "firstUploadHint" : "noResults", {
+              n: limits.mainSeconds,
+            })}
+          </p>
         </div>
-        <DataTable
-          label={t("clips")}
-          cols={["selectAll", "clipName", "state", "bind", "asr", "action"].map(
-            (k) => t(k),
-          )}
-          rows={rows.map((clip) => ({
-            id: clip.id,
-            cells: [
-              <input
-                key="sel"
-                type="checkbox"
-                aria-label={clip.file}
-                checked={ids.includes(clip.id)}
-                disabled={!manage || busy || protectedClip(clip)}
-                onChange={(e) =>
-                  select(
-                    e.target.checked
-                      ? [...ids, clip.id]
-                      : ids.filter((k) => k !== clip.id),
-                  )
-                }
-              />,
-              <div className="an-row" key="n">
-                <Thumbnail
-                  poster={a.poster}
-                  name={clip.name}
-                  id={clip.id}
-                  open={() => open("preview", clip)}
+      ) : (
+        <Panel title={t("clips")}>
+          <div className="an-filters">
+            <SearchField label={t("search")} value={search} onChange={find} />
+            <Filter label={t("state")} value={filter} set={state}>
+              {options(
+                [
+                  "draft",
+                  "approved",
+                  "rejected",
+                  "pending_review",
+                  "training",
+                  "ready",
+                  "failed",
+                ],
+                t,
+              )}
+            </Filter>
+            <Filter label={t("bind")} value={linked} set={setLinked}>
+              {options(["bound", "unbound"], t)}
+            </Filter>
+            {(filter || linked || search) && (
+              <Action
+                label="clearFilters"
+                onClick={() => {
+                  state("");
+                  setLinked("");
+                  find("");
+                }}
+              />
+            )}
+            {manage && (
+              <>
+                <Action label="matchSku" onClick={() => show("sku")} />
+                <Action
+                  label="remove"
+                  disabled={busy || !visibleIds.length}
+                  onClick={() => open("remove")}
                 />
-                <div>
-                  {clip.name}
-                  <small>
-                    {timecode(clip.seconds)} ·{" "}
-                    {(clip.bytes / 1024 ** 2).toFixed(1)} MB ·{" "}
-                    {clip.id === a.config.main ? t("main") : ""}{" "}
-                    {clip.id === a.common ? t("common") : ""}
-                  </small>
-                </div>
-              </div>,
-              <div key="s">
-                <State value={clipState(clip)} />
-                {clip.reason && (
-                  <small className="mc-danger">{clip.reason}</small>
-                )}
-              </div>,
-              <div key="p">
-                {clip.products.join(", ") || "—"}
-                {manage && (
-                  <Action label="bind" onClick={() => open("bind", clip)} />
-                )}
-              </div>,
-              <div key="asr">
-                {t(clip.asr)}{" "}
-                {clip.asr === "error" && manage && (
-                  <Action
-                    label="retryAsr"
-                    onClick={() => run({ op: "retryAsr", clip: clip.id })}
+              </>
+            )}
+          </div>
+          <DataTable
+            label={t("clips")}
+            cols={[
+              "selectAll",
+              "clipName",
+              "state",
+              "bind",
+              "asr",
+              "action",
+            ].map((k) => t(k))}
+            rows={rows.map((clip) => ({
+              id: clip.id,
+              cells: [
+                <input
+                  key="sel"
+                  type="checkbox"
+                  aria-label={clip.file}
+                  checked={ids.includes(clip.id)}
+                  disabled={!manage || busy || protectedClip(clip)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked
+                        ? [...ids, clip.id]
+                        : ids.filter((k) => k !== clip.id),
+                    )
+                  }
+                />,
+                <div className="an-row" key="n">
+                  <Thumbnail
+                    poster={a.poster}
+                    name={clip.name}
+                    id={clip.id}
+                    open={() => open("preview", clip)}
                   />
-                )}
-                {clip.asr === "done" && (
-                  <Action label="copyText" onClick={() => open("text", clip)} />
-                )}
-              </div>,
-              manage && (
-                <div key="ops" className="an-row">
-                  <Action
-                    label="renameClip"
-                    disabled={busy}
-                    onClick={() => open("renameClip", clip)}
-                  />
-                  {available(clip) ? (
+                  <div>
+                    {clip.name}
+                    <small>
+                      {timecode(clip.seconds)} ·{" "}
+                      {(clip.bytes / 1024 ** 2).toFixed(1)} MB ·{" "}
+                      {clip.id === a.config.main ? t("main") : ""}{" "}
+                      {clip.id === a.common ? t("common") : ""}
+                    </small>
+                  </div>
+                </div>,
+                <div key="s">
+                  <State value={clipState(clip)} />
+                  {clip.reason && (
+                    <small className="mc-danger">{clip.reason}</small>
+                  )}
+                </div>,
+                <div key="p">
+                  {clip.products.join(", ") || "—"}
+                  {manage && (
+                    <Action label="bind" onClick={() => open("bind", clip)} />
+                  )}
+                </div>,
+                <div key="asr">
+                  {t(clip.asr)}{" "}
+                  {clip.asr === "error" && manage && (
                     <Action
-                      label="setCommon"
-                      disabled={clip.id === a.common}
-                      onClick={() => run({ op: "common", clip: clip.id })}
-                    />
-                  ) : (
-                    <Action
-                      label="replace"
-                      disabled={
-                        busy || (locked(a) && clip.id === a.config.main)
-                      }
-                      onClick={() => open("upload", clip)}
+                      label="retryAsr"
+                      onClick={() => run({ op: "retryAsr", clip: clip.id })}
                     />
                   )}
-                  <Action
-                    label="remove"
-                    disabled={
-                      busy ||
-                      !!(a.live && a.liveClips?.includes(clip.id)) ||
-                      (locked(a) && clip.id === a.config.main)
-                    }
-                    title={
-                      locked(a) && clip.id === a.config.main
-                        ? "lockedMain"
-                        : undefined
-                    }
-                    onClick={() => open("remove", clip)}
-                  />
-                </div>
-              ),
-            ],
-          }))}
-        />
-      </Panel>
+                  {clip.asr === "done" && (
+                    <Action
+                      label="copyText"
+                      onClick={() => open("text", clip)}
+                    />
+                  )}
+                </div>,
+                manage && (
+                  <div key="ops" className="an-row">
+                    <Action
+                      label="renameClip"
+                      disabled={busy}
+                      onClick={() => open("renameClip", clip)}
+                    />
+                    {available(clip) ? (
+                      <Action
+                        label="setCommon"
+                        disabled={clip.id === a.common}
+                        onClick={() => run({ op: "common", clip: clip.id })}
+                      />
+                    ) : (
+                      <Action
+                        label="replace"
+                        disabled={
+                          busy || (locked(a) && clip.id === a.config.main)
+                        }
+                        onClick={() => open("upload", clip)}
+                      />
+                    )}
+                    <Action
+                      label="remove"
+                      disabled={
+                        busy ||
+                        !!(a.live && a.liveClips?.includes(clip.id)) ||
+                        (locked(a) && clip.id === a.config.main)
+                      }
+                      title={
+                        locked(a) && clip.id === a.config.main
+                          ? "lockedMain"
+                          : undefined
+                      }
+                      onClick={() => open("remove", clip)}
+                    />
+                  </div>
+                ),
+              ],
+            }))}
+          />
+        </Panel>
+      )}
       {manage && !busy && modal === "wizard" && (
         <Wizard w={w} a={a} close={() => show("")} />
       )}

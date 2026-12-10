@@ -1,4 +1,5 @@
 "use client";
+import { CircleAlert, Clock3, Send, Check, X, Film } from "lucide-react";
 import Link from "next/link";
 import { useLocale } from "@ai-live/i18n/react";
 import { useState } from "react";
@@ -112,9 +113,36 @@ export function CloneReview() {
             update({ tab: v });
           }}
         />
+        {!ledger && (
+          <div className="an-queue-summary" role="group" aria-label={t("todo")}>
+            {(
+              [
+                ["needs_ops_attention", CircleAlert],
+                ["pending_review", Clock3],
+                ["ready_to_train", Send],
+              ] as const
+            ).map(([key, Icon]) => (
+              <button
+                type="button"
+                key={key}
+                data-state={key}
+                aria-pressed={status === key}
+                onClick={() => filter(status === key ? "" : key)}
+              >
+                <span className="an-queue-icon">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <span>{t(key)}</span>
+                <strong>
+                  {queue.filter(({ b }) => b.status === key).length}
+                </strong>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="an-filters">
           <SearchField value={search} onChange={find} label={t("search")} />
-          <Filter label={t("agency")} value={agency} set={setAgency}>
+          <Filter searchable label={t("agency")} value={agency} set={setAgency}>
             {options(
               data.agencies.map((x) => x.id),
               name,
@@ -152,6 +180,19 @@ export function CloneReview() {
               onChange={(e) => to(e.target.value)}
             />
           </Field>
+          {(search || agency || status || kind || start || end) && (
+            <Action
+              label="clearFilters"
+              onClick={() => {
+                find("");
+                setAgency("");
+                filter("");
+                setKind("");
+                from("");
+                to("");
+              }}
+            />
+          )}
         </div>
         {ledger ? (
           <DataTable
@@ -236,7 +277,13 @@ export function CloneReview() {
               .map(({ a, b }) => ({
                 id: b.id,
                 cells: [
-                  b.id,
+                  <button
+                    key="batch"
+                    className="mg-link"
+                    onClick={() => open(a, b)}
+                  >
+                    {b.id}
+                  </button>,
                   a.name,
                   [name(a.org), ...agent(a.org).map((x) => x.name)].join(" · "),
                   author(b.author, true, a.org),
@@ -382,6 +429,7 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
     editable =
       allowed && ["pending_review", "ready_to_train"].includes(b.status);
   const pending = rows.filter((c) => c.review === "pending").map((c) => c.id);
+  const remaining = clips.filter((c) => c.review === "pending").length;
   const visibleSelection = selected.filter((id) => pending.includes(id));
   const run = async (cmd: ReviewCommand) => {
     const ok = await write((s) => adminAction(s, id, a.id, b?.id ?? "", cmd));
@@ -459,6 +507,46 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
                 </small>
               </>
             )}
+            <div className="an-review-progress">
+              <div className="an-row">
+                <Film size={19} aria-hidden="true" />
+                <h3>{t("reviewClips")}</h3>
+                <span className="an-grow" />
+                <output>
+                  {t("reviewedCount", {
+                    n: clips.length - remaining,
+                    total: clips.length,
+                  })}
+                </output>
+              </div>
+              <span className="an-track" aria-hidden="true">
+                <span
+                  className="an-track-fill"
+                  style={{
+                    width:
+                      (clips.length
+                        ? ((clips.length - remaining) / clips.length) * 100
+                        : 0) + "%",
+                  }}
+                />
+              </span>
+              {b?.status === "pending_review" && remaining > 0 && (
+                <div className="an-row">
+                  <span>{t("pendingCount", { n: remaining })}</span>
+                  <button
+                    type="button"
+                    className="mg-link"
+                    aria-pressed={filter === "pending"}
+                    onClick={() => {
+                      find("");
+                      state(filter === "pending" ? "" : "pending");
+                    }}
+                  >
+                    {t("onlyPending")}
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="an-row">
               <SearchField value={search} label={t("search")} onChange={find} />
               <Filter value={filter} label={t("state")} set={state}>
@@ -499,6 +587,20 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
                 />
               </div>
             )}
+            {!rows.length && (
+              <div className="an-empty" role="status">
+                {t("noResults")}{" "}
+                {(filter || search) && (
+                  <Action
+                    label="clearFilters"
+                    onClick={() => {
+                      find("");
+                      state("");
+                    }}
+                  />
+                )}
+              </div>
+            )}
             {rows.map((c) => (
               <article className="an-clip" key={c.id}>
                 {allowed &&
@@ -534,7 +636,9 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
                   )}
                   {c.reason && <small className="mc-danger">{c.reason}</small>}
                 </div>
-                <State value={c.review} />
+                <span key={c.review} className="an-review-state">
+                  <State value={c.review} />
+                </span>
                 {c.id === cfg.main && <small>{t("main")}</small>}
                 {editable &&
                   !locked(a) &&
@@ -672,7 +776,12 @@ function ReviewDetail({ a, b }: { a: Clone; b?: Batch }) {
                   <ul className="an-checklist">
                     {checks.map((ok, i) => (
                       <li key={i} data-valid={ok}>
-                        {ok ? "✓" : "×"} {t("check" + i)}
+                        {ok ? (
+                          <Check aria-hidden="true" size={15} />
+                        ) : (
+                          <X aria-hidden="true" size={15} />
+                        )}
+                        <span>{t("check" + i)}</span>
                       </li>
                     ))}
                   </ul>

@@ -36,6 +36,46 @@ const trainLimit = (page) =>
   page.getByLabel("累计最多训练片段数", { exact: true });
 const wizard = mobile.locator('dialog[data-panel="anchor-wizard"]');
 try {
+  await go(first, "web/avatars");
+  await btn(first, "需修改或失败").click();
+  await expect(first.locator(".an-host-card")).toHaveCount(1);
+  await btn(first, "Lumière · Rin").click();
+  await btn(first, "仅看驳回片段").click();
+  await expect(
+    first.getByRole("row").filter({ has: btn(first, "替换视频") }),
+  ).toHaveCount(1);
+  await btn(first, "返回列表").click();
+  await first.getByRole("tab", { name: /公共主播库/ }).click();
+  await btn(first, "更多筛选").click();
+  await first
+    .getByRole("combobox", { name: "性别", exact: true })
+    .selectOption("male");
+  await btn(first, "更多筛选").click();
+  await expect(first.locator(".an-filter-tags")).toContainText("性别");
+  await btn(first, "清除筛选").click();
+  await expect(first.locator(".an-card")).toHaveCount(3);
+  await btn(first, "选主播与播前检查").click();
+  const studio = dialog(first);
+  await expect(btn(studio, "模拟开播检查")).toBeDisabled();
+  await btn(studio, "Lumière · Jade").click();
+  await btn(studio, "模拟开播检查").click();
+  await expect(studio.getByRole("status")).toContainText("训练完成后才能开播");
+  await btn(studio, "Mira").click();
+  await btn(dialog(first), "取消").click();
+  await expect(studio.getByRole("combobox", { name: "选择主播" })).toHaveValue(
+    "CA-003",
+  );
+  await btn(studio, "Mira").click();
+  await btn(dialog(first), "确认").click();
+  await expect(studio.getByRole("combobox", { name: "选择主播" })).toHaveValue(
+    "PA-202612-002",
+  );
+  await btn(studio, "模拟开播检查").click();
+  await expect(studio.getByRole("status")).toContainText("校验通过");
+  console.log(
+    "Library filters, rejected clip shortcut and visual host switching preserve the preflight rules.",
+  );
+
   for (const page of [first, second]) await limits(page);
   await trainLimit(first).fill("");
   await expect(trainLimit(first)).toHaveValue("");

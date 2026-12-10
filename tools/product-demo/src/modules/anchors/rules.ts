@@ -60,6 +60,26 @@ export const customerStatus = (a: Clone) => {
   const status = cloneStatus(a);
   return status === "needs_ops_attention" ? "training" : status;
 };
+// A usable host stays in the ready group while extra clips are training.
+export function libraryGroup(status: string) {
+  switch (status) {
+    case "ready":
+    case "succeeded":
+      return "ready";
+    case "disabled":
+    case "blocked":
+      return "inactive";
+    case "rejected":
+    case "failed":
+    case "canceled":
+      return "needsChanges";
+    case "draft":
+    case "withdrawn":
+      return "draft";
+    default:
+      return "inProgress";
+  }
+}
 export const gb = (clips: Media[]) =>
   clips.reduce((n, c) => n + c.bytes, 0) / 1024 ** 3;
 export function makeClip(

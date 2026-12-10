@@ -553,11 +553,11 @@ describe("public voices and dictionaries", () => {
       savePublic(s, admin, { ...fields, providerId: "invalid" }),
     ).toBeNull();
     const v = s.voices.public[0]!;
-    advance(s, now + 5000);
+    advance(s, Date.now() + 5000);
     expect(v.status).toBe("failed");
     expect(changePublic(s, admin, v, "publish")).toBe("notReady");
     expect(savePublic(s, admin, fields, v)).toBeNull();
-    advance(s, now + 5000);
+    advance(s, Date.now() + 5000);
     expect(publishable(v)).toBe(true);
     expect(v.publish).toBe("unpublished");
     expect(changePublic(s, admin, v, "publish")).toBeNull();
@@ -643,7 +643,7 @@ describe("public voices and dictionaries", () => {
     ).toBeNull();
     expect(v.previews.en!.script).toBe(script);
     testVoice(s, admin, v.id, "en");
-    advance(s, now + 5000);
+    advance(s, Date.now() + 5000);
     expect(v.previews.en!.script).toBe("A new product just arrived.");
   });
 });

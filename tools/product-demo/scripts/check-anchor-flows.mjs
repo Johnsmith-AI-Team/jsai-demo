@@ -120,7 +120,7 @@ try {
     "Public model, task import, green training, publication and expansion passed",
   );
   await go(web, home);
-  await btn(web, "直播间选主播与开播校验模拟").click();
+  await btn(web, "选主播与播前检查").click();
   await web
     .getByRole("combobox", { name: "选择主播", exact: true })
     .selectOption("CA-003");
@@ -275,7 +275,7 @@ try {
     timeout: 15000,
   });
   await go(web, home);
-  await btn(web, "直播间选主播与开播校验模拟").click();
+  await btn(web, "选主播与播前检查").click();
   async function switchHost(id) {
     await web.getByRole("combobox", { name: "选择主播" }).selectOption(id);
     const d = web.getByRole("dialog", { name: "选择主播", exact: true });

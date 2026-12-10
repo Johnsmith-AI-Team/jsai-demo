@@ -7,7 +7,7 @@ import {
   customerAction,
   trainingChecks,
 } from "./model";
-import { makeClip, splitJobs, validLimits } from "./rules";
+import { libraryGroup, makeClip, splitJobs, validLimits } from "./rules";
 import { library, reviewQueue, preflight } from "./access";
 
 const org = "C-001",
@@ -196,5 +196,24 @@ describe("asset invariants", () => {
     host.publish = "offline";
     expect(preflight(s, w, host.id)).toBe("unavailable");
     expect(validLimits({ ...s.anchors.limits, train: 101 })).toBe(false);
+  });
+});
+
+describe("customer library filters", () => {
+  it.each([
+    ["ready", "ready"],
+    ["draft", "draft"],
+    ["withdrawn", "draft"],
+    ["pending_review", "inProgress"],
+    ["ready_to_train", "inProgress"],
+    ["training", "inProgress"],
+    ["queued", "inProgress"],
+    ["rejected", "needsChanges"],
+    ["canceled", "needsChanges"],
+    ["failed", "needsChanges"],
+    ["disabled", "inactive"],
+    ["blocked", "inactive"],
+  ])("groups %s under %s", (status, expected) => {
+    expect(libraryGroup(status)).toBe(expected);
   });
 });

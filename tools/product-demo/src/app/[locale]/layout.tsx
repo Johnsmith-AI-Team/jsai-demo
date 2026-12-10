@@ -24,6 +24,7 @@ import "../../styles/module-one.css";
 import "../../styles/voice-management.css";
 import "../../styles/voice-forms.css";
 import "../../styles/anchors.css";
+import "../../styles/anchor-workspace.css";
 import "../../styles/safety.css";
 import "../../styles/form-controls.css";
 
