@@ -802,6 +802,7 @@
 @media (width <= 600px) {
   .design-layer[data-panel="anchor-clip-review"] {
     width: 100%;
+    max-width: 100%;
     max-height: 92dvh;
   }
 

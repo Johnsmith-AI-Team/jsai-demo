@@ -92,6 +92,9 @@ try {
   expect(await d.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(
     true,
   );
+  const box = await d.boundingBox();
+  expect(box?.x).toBe(0);
+  expect(box?.width).toBe(320);
   await button(d, "驳回").click();
   const other = await fresh.newPage();
   await other.goto(url(), { waitUntil: "domcontentloaded" });
