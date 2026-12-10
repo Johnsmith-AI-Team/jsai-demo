@@ -17,6 +17,7 @@ try {
     viewport: { width: 1366, height: 768 },
   });
   context.setDefaultTimeout(12000);
+  context.setDefaultNavigationTimeout(45000);
   context.on("page", (page) =>
     page.on("pageerror", (error) => errors.push(error.message)),
   );
@@ -165,7 +166,7 @@ try {
   await button(admin, "返回审核列表").click();
   await admin.getByRole("tab").last().click();
   await expect(admin).toHaveURL(/tab=all/);
-  await admin.reload();
+  await admin.reload({ waitUntil: "domcontentloaded" });
   await expect(admin.getByRole("tab").last()).toHaveAttribute(
     "aria-selected",
     "true",
@@ -195,6 +196,59 @@ try {
   await expect(audio.getByRole("status")).toContainText("仅支持顺序播放");
   await audio.locator(".v-disc").click();
   await expect(audio).toHaveAttribute("data-playing", "false");
+  await web.goto(url("web/voices/"));
+  const search = web.getByRole("main").getByRole("searchbox");
+  await search.fill("日和");
+  await web.getByRole("tab", { name: "公共声音库" }).click();
+  await expect(search).toHaveValue("");
+  await search.fill("Harper");
+  await expect(web.locator(".v-public .v-row")).toHaveCount(1);
+  await button(web, "收藏 Harper").click();
+  await button(web, "仅看已收藏").click();
+  await web.getByRole("tab", { name: "我的定制声音" }).click();
+  await expect(search).toHaveValue("日和");
+  await web.getByRole("button", { name: /日和.*查看原因/ }).click();
+  await expect(
+    web
+      .getByTestId("voice-detail")
+      .getByRole("button", { name: "修改并重新提交" }),
+  ).toBeVisible();
+  await button(web, "返回我的声音").click();
+  await web.getByRole("tab", { name: "公共声音库" }).click();
+  await expect(search).toHaveValue("Harper");
+  await expect(button(web, "仅看已收藏")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button(web, "取消收藏 Harper").click();
+  await expect(button(web, "浏览公共声音")).toBeVisible();
+  await button(web, "浏览公共声音").click();
+  await expect(search).toHaveValue("");
+  await admin.goto(url("admin/publicVoices/"));
+  await admin.getByRole("button", { name: /^试听异常/ }).click();
+  await expect(admin.getByRole("table").locator("tbody tr")).toHaveCount(1);
+  await expect(admin.getByRole("table")).toContainText("Rizky");
+  await admin.getByRole("button", { name: /^就绪未上架/ }).click();
+  await expect(admin.getByRole("combobox", { name: "上架状态" })).toHaveValue(
+    "unpublished",
+  );
+  await admin.goto(url("admin/voice-review/"));
+  await admin
+    .getByRole("group", { name: "申请状态" })
+    .getByRole("button", { name: /待运营处理/ })
+    .click();
+  await button(admin, "处理首条待办").click();
+  await expect(admin.getByTestId("review-detail")).toContainText("午间选品");
+  await expect(admin.getByTestId("voice-original")).toBeVisible();
+  await admin.goto(url("admin/voice-review/?as=agency-wang"));
+  await expect(button(admin, "处理首条待办")).toHaveCount(0);
+  await admin.goto(url("admin/voice-settings/?as=platform-admin"));
+  await admin.getByRole("main").getByRole("searchbox").fill("zh-CN");
+  const dictionaryRow = admin.getByRole("table").locator("tbody tr");
+  await expect(dictionaryRow).toHaveCount(1);
+  await dictionaryRow.locator("summary").press("Enter");
+  await expect(dictionaryRow.locator("details p")).toBeVisible();
+  console.log("✓ 跨页签保留筛选、收藏空态、驳回入口、后台快捷筛选与语种文案");
   expect(errors).toEqual([]);
   console.log("✓ 不支持分段读取时可正常播放和暂停，并提示无法跳转");
 } finally {

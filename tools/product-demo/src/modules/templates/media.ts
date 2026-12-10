@@ -88,7 +88,7 @@ function videoCodec(bytes: Uint8Array): boolean {
   // ISO BMFF video sample entries live under moov/trak/mdia/minf/stbl/stsd.
   function scan(start: number, end: number, depth: number): boolean {
     const path = ["moov", "trak", "mdia", "minf", "stbl", "stsd"];
-    for (let pos = start; pos + 8 <= end;) {
+    for (let pos = start; pos + 8 <= end; ) {
       let size = view.getUint32(pos),
         header = 8;
       const type = text.decode(bytes.subarray(pos + 4, pos + 8));
@@ -127,6 +127,7 @@ export async function matchesFormat(file: Blob, mime: string) {
     videoCodec(new Uint8Array(await file.arrayBuffer()))
   );
 }
+export const maxCoverMB = 5;
 export async function ingest(
   blob: Blob,
   name: string,
@@ -136,7 +137,7 @@ export async function ingest(
 ) {
   const mime = mimeFor(name),
     video = mime === "video/mp4",
-    limit = group === "cover" ? 5 : video ? (preview ? 20 : 50) : 10;
+    limit = group === "cover" ? maxCoverMB : video ? (preview ? 20 : 50) : 10;
   if (blob.size > limit * 1024 ** 2)
     throw Error(
       group === "cover"

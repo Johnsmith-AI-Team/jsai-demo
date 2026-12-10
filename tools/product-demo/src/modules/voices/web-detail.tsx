@@ -2,7 +2,14 @@
 import { DemoSelect } from "../../shared/components/demo-select";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "@ai-live/i18n/react";
-import { AudioLines } from "lucide-react";
+import {
+  AudioLines,
+  FileAudio,
+  Headphones,
+  History,
+  NotebookText,
+  Settings2,
+} from "lucide-react";
 import { useFrame } from "../../shared/components/frame-context";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { useAccess } from "../../shared/scenario/admin-access-store";
@@ -45,7 +52,7 @@ function CustomerPreview({
   const locale = useLocale();
   const preferred = locale === "zh-CN" ? locale : locale.split("-")[0]!;
   const [selected, select] = useState(
-      (caseId === "voice-limit" || r.previews[preferred]?.src) &&
+      caseId === "voice-limit" &&
         dict.choices("languages").some((o) => o.id === preferred)
         ? preferred
         : r.lang,
@@ -83,11 +90,15 @@ function CustomerPreview({
     fail(result ?? "");
   }
   return (
-    <div className="vm-stack">
+    <section className="vm-stack vm-detail-card vm-listen-card">
       <div className="vm-between">
-        <h2>{t("preview")}</h2>
+        <h2 className="vm-detail-title">
+          <Headphones size={18} />
+          {t("preview")}
+        </h2>
         <DemoSelect
-          searchable aria-label={t("testLang")}
+          searchable
+          aria-label={t("testLang")}
           value={code}
           disabled={busy}
           onChange={(e) => {
@@ -102,8 +113,10 @@ function CustomerPreview({
       {p?.src ? (
         <>
           <Transport track={previewTrack(r, code, r.name)} player={player} />
-          <small>{t("script")}</small>
-          <p>{p.script}</p>
+          <div className="vm-preview-script">
+            <small>{t("script")}</small>
+            <p>{p.script}</p>
+          </div>
         </>
       ) : (
         <div className="v-state-box" aria-busy={busy || !!p?.due}>
@@ -137,7 +150,7 @@ function CustomerPreview({
           {t(error)}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 export function WebDetail({
@@ -192,8 +205,28 @@ export function WebDetail({
             : status === "disabled"
               ? ["resume"]
               : [];
+  function actionButton(action: Action | "reapply") {
+    return (
+      <button
+        key={action}
+        className={"v-btn" + (action === "reapply" ? " primary" : "")}
+        onClick={() => {
+          fail("");
+          set(action);
+        }}
+      >
+        {["disable", "resume", "closeRecord"].includes(action) && (
+          <Settings2 size={14} />
+        )}
+        {t(action)}
+      </button>
+    );
+  }
   return (
-    <section className="v-detail v-enter" data-testid="voice-detail">
+    <section
+      className="v-detail v-enter vm-voice-detail"
+      data-testid="voice-detail"
+    >
       <Back label={t("back")} onClick={back} />
       <header className="v-person">
         <i>
@@ -210,83 +243,94 @@ export function WebDetail({
               .join(" · ")}
           </p>
         </div>
+        {status === "ready" && links.includes("disable") && (
+          <div className="vm-detail-actions">{actionButton("disable")}</div>
+        )}
       </header>
       <div className="v-detail-grid">
         <article className="vm-stack">
-          <TrainingSteps r={r} />
-          <div
-            className={
-              "v-status-box" + (status === "blocked" ? " vm-alert" : "")
-            }
-            data-status={status}
-            aria-live="polite"
-          >
-            <b>
-              {t(
-                r.expiredReturn && status !== "closed" ? "expiredReturn" : hint,
+          {["pending", "queued", "training", "exception"].includes(status) && (
+            <TrainingSteps r={r} />
+          )}
+          {status !== "ready" && (
+            <div
+              className={
+                "v-status-box" + (status === "blocked" ? " vm-alert" : "")
+              }
+              data-status={status}
+              aria-live="polite"
+            >
+              <b>
+                {t(
+                  r.expiredReturn && status !== "closed"
+                    ? "expiredReturn"
+                    : hint,
+                )}
+              </b>
+              {r.events.at(-1)?.reason && <p>{r.events.at(-1)?.reason}</p>}
+              {status === "failed" && !r.events.at(-1)?.reason && (
+                <p>{t("trainingFatal")}</p>
               )}
-            </b>
-            {r.events.at(-1)?.reason && <p>{r.events.at(-1)?.reason}</p>}
-            {status === "failed" && !r.events.at(-1)?.reason && (
-              <p>{t("trainingFatal")}</p>
-            )}
-            <div className="vm-line">
-              {links.map((k) => (
-                <button
-                  className={"v-btn" + (k === "reapply" ? " primary" : "")}
-                  key={k}
-                  onClick={() => {
-                    fail("");
-                    set(k);
-                  }}
-                >
-                  {t(k)}
-                </button>
-              ))}
+              <div className="vm-line">{links.map(actionButton)}</div>
             </div>
-          </div>
+          )}
           {status === "ready" && (
             <CustomerPreview r={r} w={w} zone={customer.zone} />
           )}
-          <h2>{t("sourceAudio")}</h2>
-          <Source clip={r.clip} />
+          <section className="vm-stack vm-detail-card">
+            <h2 className="vm-detail-title">
+              <FileAudio size={18} />
+              {t("sourceAudio")}
+            </h2>
+            <Source clip={r.clip} />
+          </section>
         </article>
         <aside className="vm-stack">
-          <h2>{t("info")}</h2>
-          <dl className="v-facts">
-            {Object.entries({
-              id: r.id,
-              by: author(r.author, false, w.org),
-              timestamp: dateTime(r.at, locale, customer.zone),
-              credit: t(
-                r.expiredReturn
-                  ? "expiredReturn"
-                  : refunded
-                    ? "refunded"
-                    : settled
-                      ? "settled"
-                      : "charged",
-              ),
-            }).map(([k, v]) => (
-              <div key={k}>
-                <dt>{t(k)}</dt>
-                <dd>{v}</dd>
-              </div>
+          <section className="vm-stack vm-detail-card">
+            <h2 className="vm-detail-title">
+              <NotebookText size={17} />
+              {t("info")}
+            </h2>
+            <dl className="v-facts">
+              {Object.entries({
+                id: r.id,
+                by: author(r.author, false, w.org),
+                timestamp: dateTime(r.at, locale, customer.zone),
+                credit: t(
+                  r.expiredReturn
+                    ? "expiredReturn"
+                    : refunded
+                      ? "refunded"
+                      : settled
+                        ? "settled"
+                        : "charged",
+                ),
+              }).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{t(k)}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section className="vm-stack vm-detail-card">
+            <h2 className="vm-detail-title">
+              <History size={17} />
+              {t("history")}
+            </h2>
+            {attempts.map((x) => (
+              <section className="v-attempt" key={x.id}>
+                <button
+                  className="mg-link"
+                  disabled={r.id === x.id}
+                  onClick={() => open(x.id)}
+                >
+                  {x.name} · {x.id}
+                </button>
+                <Timeline r={x} zone={customer.zone} />
+              </section>
             ))}
-          </dl>
-          <h2>{t("history")}</h2>
-          {attempts.map((x) => (
-            <section className="v-attempt" key={x.id}>
-              <button
-                className="mg-link"
-                disabled={r.id === x.id}
-                onClick={() => open(x.id)}
-              >
-                {x.name} · {x.id}
-              </button>
-              <Timeline r={x} zone={customer.zone} />
-            </section>
-          ))}
+          </section>
         </aside>
       </div>
       {dialog === "reapply"

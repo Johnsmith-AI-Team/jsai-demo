@@ -165,6 +165,7 @@ export type CustomerAccount = Profile & {
   created: string;
   members: Member[];
   invite?: Invite;
+  revokedOwnerEmail?: string;
   shops: {
     name: string;
     channel: string;
@@ -933,6 +934,7 @@ export type Command =
       existing?: boolean;
       expected?: CustomerAccount;
     }
+  | { type: "revokeOwnerInvite"; id: string; expected: CustomerAccount }
   | { type: "accept"; token: string; email: string }
   | { type: "decline"; token: string; email: string }
   | { type: "accountProfile"; name?: string; passwordChanged?: boolean }
@@ -1605,6 +1607,14 @@ export function applyAccess(
       }
     }
     entry.after = [c.voided ? "void" : service(next, c), String(c.live)];
+  } else if (cmd.type === "revokeOwnerInvite") {
+    if (!superUser || !c || c.disabled) return reject();
+    if (!equal(c, cmd.expected)) return reject("stale");
+    if (!c.invite || inviteExpired(c.invite, at)) return reject("invalidInvite");
+    entry.before = ["invited", mask(c.invite.email)];
+    entry.after = ["revoked"];
+    if (!c.activated) c.revokedOwnerEmail = c.invite.email;
+    delete c.invite;
   } else if (
     cmd.type === "resendOwner" ||
     cmd.type === "replaceOwner" ||
@@ -1641,15 +1651,14 @@ export function applyAccess(
         delete c.invite;
         entry.after = [member.name];
       } else if (member) return reject("duplicateEmail");
-    } else if (
-      cmd.type === "replaceOwner"
-        ? c.activated
-        : !c.invite ||
-          email !== c.invite.email ||
-          !inviteExpired(c.invite, at)
-    )
-      return reject();
+    } else {
+      if (c.activated) return reject();
+      const activeInvite = c.invite && !inviteExpired(c.invite, at);
+      if (activeInvite && email === c.invite?.email) return reject("inviteActive");
+      if (cmd.type === "resendOwner" && email !== (c.invite?.email ?? c.revokedOwnerEmail)) return reject();
+    }
     if (!cmd.existing) {
+      delete c.revokedOwnerEmail;
       c.invite = invitation(email, at, eventId + "-invite");
       entry.after = ["invited", mask(email)];
     }

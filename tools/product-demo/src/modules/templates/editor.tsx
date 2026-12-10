@@ -2,6 +2,7 @@
 import { DemoSelect } from "../../shared/components/demo-select";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -10,6 +11,13 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  MonitorPlay,
+  Pencil,
+  Plus,
+  ShoppingBag,
+  Camera,
+  Settings2,
+  ImagePlus,
   ChevronUp,
   ChevronDown,
   PanelLeft,
@@ -30,6 +38,10 @@ import {
   Undo2,
   Redo2,
   GripVertical,
+  Image as ImageIcon,
+  Type,
+  Video,
+  UserRound,
   Layers3,
   SlidersHorizontal,
   AlignStartVertical,
@@ -40,14 +52,25 @@ import {
   AlignEndHorizontal,
 } from "lucide-react";
 import { Dialog } from "../admin/management-ui";
-import { Field, Select, MaterialView, type UI } from "./ui";
+import { Field, FilePicker, Select, MaterialView, type UI } from "./ui";
 import { Stage } from "./stage";
 import { LayerInspector } from "./inspector";
 import { MetadataDrawer } from "./metadata";
 import { ExportDialog, ImportDialog, PublishDialog } from "./dialogs";
-import { capture, defaultSimulation, type Simulation } from "./render";
+import {
+  capture,
+  defaultSimulation,
+  simulatedProduct,
+  type Simulation,
+} from "./render";
 import { align, moveLayers, visibleMove, keepOnStage } from "./geometry";
-import { card, component } from "./library";
+import {
+  card,
+  component,
+  layerTitle,
+  resolved,
+  sampleProducts,
+} from "./library";
 import { ingest, materialBlob } from "./media";
 import { materialState } from "./validation";
 import {
@@ -123,10 +146,12 @@ function watchVisibility(notify: () => void) {
 export function Editor({
   ui,
   row,
+  guardEditor,
   close,
 }: {
   ui: UI;
   row: Template;
+  guardEditor: (id: string | null) => void;
   close: () => void;
 }) {
   const { t, manage } = ui,
@@ -142,6 +167,9 @@ export function Editor({
     [tab, setTab] = useState("layers");
   const [sim, simulate] = useState<Simulation>(() => ({
       ...defaultSimulation,
+      lang:
+        row.meta.languages.find((k) => Object.hasOwn(sampleProducts, k)) ??
+        defaultSimulation.lang,
       host: version.pose === "universal" ? "close" : version.pose,
     })),
     [viewZone, viewSafe] = useState<SafeZone>(),
@@ -160,12 +188,14 @@ export function Editor({
     () => !document.hidden,
     () => false,
   );
+  const [audience, setAudience] = useState(false);
   const [pane, setPane] = useState("canvas"),
     [simOpen, setSimOpen] = useState(false),
     [motionChoice, setMotionChoice] = useState<boolean>();
   const [dragOver, setDragOver] = useState("");
   const playing = motionChoice ?? !reduced;
-  const backRequested = useRef(false),
+  const resumeNavigation = useRef<(() => void) | null>(null),
+    cancelNavigation = useRef<(() => void) | null>(null),
     allowPop = useRef(false),
     root = useRef<HTMLElement>(null);
   const dragged = useRef(""),
@@ -208,9 +238,30 @@ export function Editor({
       return;
     }
     change({ ...doc, [key]: [...doc[key], ...ls] });
+    if (ls.length > 1) setTab("layers");
     if (narrow) setPane("canvas");
     select(ls.map((l) => l.id));
     if (key === "productLayers") simulate({ ...sim, product: true });
+  }
+  function addText() {
+    append([
+      component(
+        "text",
+        crypto.randomUUID(),
+        sim.product ? "product" : "global",
+      ),
+    ]);
+  }
+  function inspectSelection() {
+    setPane("properties");
+    requestAnimationFrame(() => {
+      const field =
+        root.current?.querySelector<HTMLElement>("[data-content-edit]") ??
+        root.current?.querySelector<HTMLElement>(
+          ".tpl-inspector input:not(:disabled)",
+        );
+      field?.focus({ preventScroll: true });
+    });
   }
   function copyLayer() {
     if (!selected || selected.isAnchorSlot || selected.isBackground) return;
@@ -250,29 +301,64 @@ export function Editor({
       ?.querySelector<HTMLElement>(".tpl-stage")
       ?.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => () => guardEditor(null), [guardEditor]);
+  useLayoutEffect(() => {
+    guardEditor(dirty || busy ? row.id : null);
     if (!dirty && !busy) return;
     const editorUrl = window.location.href;
     function leave(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = "";
     }
-    function pop(e: PopStateEvent) {
-      if (allowPop.current || window.location.href === editorUrl) return;
-      e.stopImmediatePropagation();
-      window.history.pushState(null, "", editorUrl);
+    // Intercept before the URL changes where the Navigation API is available.
+    const navigation = (
+      window as Window & {
+        navigation?: EventTarget & { traverseTo(key: string): unknown };
+      }
+    ).navigation;
+    function traverse(e: Event) {
+      const nav = e as Event & {
+        navigationType: string;
+        destination: { sameDocument: boolean; url: string; key: string };
+      };
+      if (
+        !nav.cancelable ||
+        allowPop.current ||
+        nav.navigationType !== "traverse" ||
+        !nav.destination.sameDocument ||
+        nav.destination.url === editorUrl
+      )
+        return;
+      e.preventDefault();
       if (!lock.current) {
-        backRequested.current = true;
+        resumeNavigation.current = () =>
+          navigation?.traverseTo(nav.destination.key);
+        cancelNavigation.current = null;
         show("leave");
       }
     }
+    function pop() {
+      if (allowPop.current || window.location.href === editorUrl) return;
+      const restore = () => window.history.pushState(null, "", editorUrl);
+      if (lock.current) {
+        restore();
+        return;
+      }
+      // The route has already changed. The parent retains the editor until the
+      // confirmation closes; restoring only on cancel preserves the destination.
+      resumeNavigation.current = () => guardEditor(null);
+      cancelNavigation.current = restore;
+      show("leave");
+    }
+    navigation?.addEventListener("navigate", traverse);
     window.addEventListener("beforeunload", leave);
     window.addEventListener("popstate", pop, true);
     return () => {
+      navigation?.removeEventListener("navigate", traverse);
       window.removeEventListener("beforeunload", leave);
       window.removeEventListener("popstate", pop, true);
     };
-  }, [dirty, busy]);
+  }, [dirty, busy, row.id, guardEditor]);
   async function persist(
     payload: Payload = { version, materials: [] },
     op: "save" | "replace" = "save",
@@ -332,6 +418,16 @@ export function Editor({
         if (!e.shiftKey && document.activeElement === last) {
           e.preventDefault();
           first?.focus();
+        }
+        return;
+      }
+      if (audience) {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          setAudience(false);
+          root.current
+            ?.querySelector<HTMLElement>(".tpl-audience-toggle")
+            ?.focus();
         }
         return;
       }
@@ -514,7 +610,8 @@ export function Editor({
     <section
       ref={root}
       className="tpl-editor"
-      data-pane={pane}
+      data-pane={audience ? "canvas" : pane}
+      data-audience={audience}
       aria-label={t("editor")}
       aria-busy={busy}
     >
@@ -540,6 +637,16 @@ export function Editor({
                 : row.status,
           )}
         </span>
+        <button
+          type="button"
+          className="tpl-audience-toggle"
+          aria-pressed={audience}
+          disabled={busy}
+          onClick={() => setAudience(!audience)}
+        >
+          {audience ? <Pencil size={15} /> : <MonitorPlay size={16} />}{" "}
+          {t(audience ? "returnToEdit" : "audiencePreview")}
+        </button>
         {manage && (
           <div className="tpl-actions">
             <span className="tpl-save-state" role="status" data-dirty={dirty}>
@@ -553,13 +660,14 @@ export function Editor({
               {t(busy ? "savingDraft" : dirty ? "localEdits" : "inSync")}
             </span>
             <button
+              className={dirty ? "tpl-primary" : undefined}
               disabled={busy || stale || !dirty}
               onClick={() => task(() => persist())}
             >
               {t("saveDraft")}
             </button>
             <button
-              className="tpl-primary"
+              className={dirty ? undefined : "tpl-primary"}
               disabled={
                 busy ||
                 stale ||
@@ -641,42 +749,70 @@ export function Editor({
           </div>
           {tab === "layers" ? (
             <>
-              <div className="tpl-layer-tools">
-                {icon("properties", <SlidersHorizontal />, () => select([]))}
-                {manage && (
-                  <>
-                    {icon(
-                      "forwardLayer",
-                      <ChevronUp />,
-                      () => reorder(siblings[position + 1]!, selected!.id),
-                      !selected ||
-                        selected.locked ||
-                        position >= siblings.length - 1,
-                    )}
-                    {icon(
-                      "backwardLayer",
-                      <ChevronDown />,
-                      () => reorder(siblings[position - 1]!, selected!.id),
-                      !selected ||
-                        selected.locked ||
-                        position < 1 ||
-                        !!siblings[position - 1]?.isBackground,
-                    )}
-                    {icon(
-                      "copyLayer",
-                      <Copy />,
-                      copyLayer,
-                      !selected || protectedLayer,
-                    )}
-                    {icon(
-                      "remove",
-                      <Trash2 />,
-                      remove,
-                      !movable.some((l) => !l.isAnchorSlot),
-                    )}
-                  </>
-                )}
-              </div>
+              {manage && (
+                <div className="tpl-quick-add">
+                  <span>{t("quickAdd")}</span>
+                  <div>
+                    <button onClick={addText}>
+                      <Type size={15} />
+                      {t("text")}
+                      <Plus size={13} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setTab("materials");
+                        requestAnimationFrame(() =>
+                          root.current
+                            ?.querySelector<HTMLElement>(".tpl-presets button")
+                            ?.focus(),
+                        );
+                      }}
+                    >
+                      <ShoppingBag size={15} />
+                      {t("addCard")}
+                      <Plus size={13} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              {active.length > 0 && (
+                <div className="tpl-layer-tools">
+                  {icon("properties", <SlidersHorizontal />, () => select([]))}
+                  {manage && (
+                    <>
+                      {icon(
+                        "forwardLayer",
+                        <ChevronUp />,
+                        () => reorder(siblings[position + 1]!, selected!.id),
+                        !selected ||
+                          selected.locked ||
+                          position >= siblings.length - 1,
+                      )}
+                      {icon(
+                        "backwardLayer",
+                        <ChevronDown />,
+                        () => reorder(siblings[position - 1]!, selected!.id),
+                        !selected ||
+                          selected.locked ||
+                          position < 1 ||
+                          !!siblings[position - 1]?.isBackground,
+                      )}
+                      {icon(
+                        "copyLayer",
+                        <Copy />,
+                        copyLayer,
+                        !selected || protectedLayer,
+                      )}
+                      {icon(
+                        "remove",
+                        <Trash2 />,
+                        remove,
+                        !movable.some((l) => !l.isAnchorSlot),
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {(["product", "global"] as const)
                 .filter((k) => sim.product || k === "global")
                 .map((scope) => (
@@ -689,6 +825,7 @@ export function Editor({
                         key={l.id}
                         className="tpl-layer-row"
                         data-selected={ids.includes(l.id)}
+                        data-hidden={!l.visible}
                         data-drop={dragOver === l.id}
                         draggable={manage && !l.locked && !l.isBackground}
                         onDragStart={() => {
@@ -716,7 +853,20 @@ export function Editor({
                           setDragOver("");
                         }}
                       >
-                        <GripVertical size={13} />
+                        <span className="tpl-layer-kind" aria-hidden="true">
+                          {l.type === "text" ? (
+                            <Type />
+                          ) : l.type === "video" ? (
+                            <Video />
+                          ) : l.isAnchorSlot ? (
+                            <UserRound />
+                          ) : (
+                            <ImageIcon />
+                          )}
+                          {!l.locked && manage && (
+                            <GripVertical className="tpl-row-grip" />
+                          )}
+                        </span>
                         {rename === l.id ? (
                           <input
                             autoFocus
@@ -742,35 +892,44 @@ export function Editor({
                           <button
                             className="tpl-layer-name"
                             onDoubleClick={() => manage && setRename(l.id)}
-                            onClick={(e) =>
+                            onClick={(e) => {
+                              if (narrow && !e.shiftKey) setPane("properties");
                               select(
                                 e.shiftKey
                                   ? ids.includes(l.id)
                                     ? ids.filter((x) => x !== l.id)
                                     : [...ids, l.id]
                                   : [l.id],
-                              )
-                            }
+                              );
+                            }}
                           >
                             {l.needsCustomerAssetReview && (
                               <i className="tpl-dot" />
                             )}
-                            {l.name}
+                            {layerTitle(l, ui.label)}
                           </button>
                         )}
                         {manage && (
                           <>
-                            {icon(
-                              "visibility",
-                              l.visible ? <Eye /> : <EyeOff />,
-                              () => patch({ ...l, visible: !l.visible }),
-                            )}
-                            {icon(
-                              "lock",
-                              l.locked ? <LockKeyhole /> : <UnlockKeyhole />,
-                              () => patch({ ...l, locked: !l.locked }),
-                              l.isBackground,
-                            )}
+                            <Tool
+                              label={t(l.visible ? "hideLayer" : "showLayer", {
+                                name: layerTitle(l, ui.label),
+                              })}
+                              onClick={() =>
+                                patch({ ...l, visible: !l.visible })
+                              }
+                            >
+                              {l.visible ? <Eye /> : <EyeOff />}
+                            </Tool>
+                            <Tool
+                              label={t(l.locked ? "unlockLayer" : "lockLayer", {
+                                name: layerTitle(l, ui.label),
+                              })}
+                              disabled={l.isBackground}
+                              onClick={() => patch({ ...l, locked: !l.locked })}
+                            >
+                              {l.locked ? <LockKeyhole /> : <UnlockKeyhole />}
+                            </Tool>
                           </>
                         )}
                       </div>
@@ -780,19 +939,26 @@ export function Editor({
             </>
           ) : (
             <fieldset disabled={!manage || busy} className="tpl-stack tpl-pad">
-              <button
-                onClick={() =>
-                  append([
-                    component(
-                      "text",
-                      crypto.randomUUID(),
-                      sim.product ? "product" : "global",
-                    ),
-                  ])
-                }
-              >
-                {t("addText")}
-              </button>
+              <h3>{t("cards")}</h3>
+              <div className="tpl-presets">
+                {["classic", "sale", "ribbon"].map((k, i) => (
+                  <button
+                    key={k}
+                    onClick={() => append(card(i, crypto.randomUUID()))}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={"tpl-preset-sample preset-" + k}
+                    >
+                      <i />
+                      <b />
+                      <em />
+                    </span>
+                    {t(k)}
+                  </button>
+                ))}
+              </div>
+              <button onClick={addText}>{t("addText")}</button>
               <Select
                 searchable
                 label={t("binding")}
@@ -806,15 +972,6 @@ export function Editor({
               >
                 {t("addBinding")}
               </button>
-              <h3>{t("cards")}</h3>
-              {["classic", "sale", "ribbon"].map((k, i) => (
-                <button
-                  key={k}
-                  onClick={() => append(card(i, crypto.randomUUID()))}
-                >
-                  {t(k)}
-                </button>
-              ))}
               <h3>{t("official")}</h3>
               <Select
                 label={t("assetGroup")}
@@ -959,6 +1116,7 @@ export function Editor({
             </div>
             <Select
               label={t("safeZone")}
+              disabled={busy}
               value={viewZone ?? doc.safeZoneProfile ?? "none"}
               items={safeZones}
               display={ui.label}
@@ -972,49 +1130,64 @@ export function Editor({
           <div
             className="tpl-board"
             onPointerDown={(e) => {
-              if (e.target === e.currentTarget) select([]);
+              if (!audience && e.target === e.currentTarget) select([]);
             }}
           >
             <Stage
               doc={doc}
+              clean={audience}
+              inspect={selected && manage ? inspectSelection : undefined}
               sim={sim}
               playing={
                 playing &&
                 foreground &&
                 !modal &&
-                (!narrow || pane === "canvas")
+                (audience || !narrow || pane === "canvas")
               }
-              zone={viewZone ?? doc.safeZoneProfile ?? "none"}
-              ids={ids}
+              zone={
+                audience ? "none" : (viewZone ?? doc.safeZoneProfile ?? "none")
+              }
+              ids={audience ? [] : ids}
               select={select}
-              edit={manage && !busy ? change : undefined}
+              edit={manage && !busy && !audience ? change : undefined}
               assets={assets}
             />
             <div className="tpl-board-meta" aria-hidden="true">
               <span>1080 × 1920</span>
               <span>
-                {selected?.name ??
+                {(selected && layerTitle(selected, ui.label)) ??
                   (active.length
                     ? t("selectedCount", { count: active.length })
                     : "")}
               </span>
             </div>
-            {manage && (
-              <div className="tpl-float">
-                {icon("undo", <Undo2 />, undo, !past.length)}
-                {icon("redo", <Redo2 />, redo, !future.length)}
-                {alignTools.map(([k, Icon]) => (
-                  <Tool
-                    key={k}
-                    label={t(k)}
-                    disabled={!movable.length}
-                    onClick={() => change(align(doc, movable, k))}
-                  >
-                    <Icon />
-                  </Tool>
-                ))}
-              </div>
-            )}
+            {manage &&
+              (movable.length > 0 || past.length > 0 || future.length > 0) && (
+                <div className="tpl-float">
+                  {selected && narrow && (
+                    <button
+                      className="tpl-edit-selected"
+                      onClick={inspectSelection}
+                    >
+                      <Pencil size={14} />
+                      {t("editLayer")}
+                    </button>
+                  )}
+                  {icon("undo", <Undo2 />, undo, !past.length)}
+                  {icon("redo", <Redo2 />, redo, !future.length)}
+                  {movable.length > 0 &&
+                    alignTools.map(([k, Icon]) => (
+                      <Tool
+                        key={k}
+                        label={t(k)}
+                        disabled={!movable.length}
+                        onClick={() => change(align(doc, movable, k))}
+                      >
+                        <Icon />
+                      </Tool>
+                    ))}
+                </div>
+              )}
           </div>
           <div className="tpl-sim-wrap">
             <button
@@ -1048,11 +1221,13 @@ export function Editor({
               <Select
                 searchable
                 label={t("sampleProduct")}
-                items={["en", "id", "th", "vi", "zh"]}
+                items={["en", "id", "th", "vi", "zh", "placeholders"]}
                 display={(k) =>
-                  new Intl.DisplayNames(ui.locale, { type: "language" }).of(
-                    k,
-                  ) ?? k
+                  k === "placeholders"
+                    ? t("placeholderPreview")
+                    : (new Intl.DisplayNames(ui.locale, {
+                        type: "language",
+                      }).of(k) ?? k)
                 }
                 value={sim.lang}
                 set={(lang) => simulate({ ...sim, lang, product: true })}
@@ -1070,14 +1245,14 @@ export function Editor({
             </div>
           </div>
         </main>
-        <aside className="tpl-side tpl-pad scroll-area">
+        <aside className="tpl-side tpl-pad tpl-inspector scroll-area">
           <div className="tpl-section-title">
             <Layers3 size={16} />
             <strong>
               {active.length > 1
                 ? t("selectedCount", { count: active.length })
                 : selected
-                  ? t("layer")
+                  ? layerTitle(selected, ui.label)
                   : t("templateSettings")}
             </strong>
             {active.length > 0 && (
@@ -1105,52 +1280,75 @@ export function Editor({
               </div>
             ) : selected ? (
               <LayerInspector
+                key={selected.id}
                 ui={ui}
                 l={selected}
                 change={patch}
+                sample={
+                  sim.product
+                    ? resolved(
+                        selected,
+                        simulatedProduct(sim),
+                        sim.lang === "placeholders",
+                      )
+                    : null
+                }
+                previewText={() =>
+                  simulate({ ...sim, lang: "placeholders", product: true })
+                }
                 replace={(f) =>
                   task(() => upload(f, f.name, "layer", selected))
                 }
               />
             ) : (
               <>
-                <h3>{t("withVersion")}</h3>
-                <div className="tpl-mini-cover">
-                  <MaterialView m={assets[version.cover]} />
-                </div>
-                <button
-                  onClick={() =>
-                    task(async () =>
-                      upload(
-                        await capture(doc, sim, assets),
-                        "Canvas.png",
-                        "cover",
-                      ),
-                    )
-                  }
-                >
-                  {t("capture")}
-                </button>
-                {(["cover", "preview"] as const).map((k) => (
-                  <Field
-                    key={k}
-                    label={t(k === "cover" ? "uploadCover" : "uploadPreview")}
-                  >
-                    <input
-                      type="file"
-                      accept={
-                        k === "cover"
-                          ? "image/png,image/jpeg,image/webp"
-                          : "video/mp4"
+                <p className="tpl-pick-hint">{t("canvasHint")}</p>
+                <section className="tpl-cover-settings">
+                  <div className="tpl-mini-cover">
+                    <MaterialView m={assets[version.cover]} />
+                  </div>
+                  <div>
+                    <h3>{t("coverArt")}</h3>
+                    <small>{t("withVersion")}</small>
+                    <button
+                      onClick={() =>
+                        task(async () => {
+                          await upload(
+                            await capture(doc, sim, assets),
+                            "Canvas.png",
+                            "cover",
+                          );
+                        })
                       }
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void task(() => upload(f, f.name, k));
-                        e.target.value = "";
-                      }}
-                    />
-                  </Field>
-                ))}
+                    >
+                      <Camera size={14} />
+                      {t("capture")}
+                    </button>
+                  </div>
+                </section>
+                <details className="tpl-fold tpl-upload-fold">
+                  <summary>
+                    <ImagePlus size={14} />
+                    {t("uploadSettings")}
+                  </summary>
+                  <div>
+                    {(["cover", "preview"] as const).map((k) => (
+                      <FilePicker
+                        key={k}
+                        label={t(
+                          k === "cover" ? "uploadCover" : "uploadPreview",
+                        )}
+                        hint={t(k === "cover" ? "coverHint" : "previewHint")}
+                        accept={
+                          k === "cover"
+                            ? "image/png,image/jpeg,image/webp"
+                            : "video/mp4"
+                        }
+                        onFile={(f) => void task(() => upload(f, f.name, k))}
+                      />
+                    ))}
+                  </div>
+                </details>
                 <Select
                   label={t("pose")}
                   items={["universal", "close", "desk", "standing"]}
@@ -1161,11 +1359,16 @@ export function Editor({
                 <small>
                   {t("motion")} · {t(motion(version))}
                 </small>
-                <hr />
-                <h3>{t("immediate")}</h3>
-                <button onClick={() => show("metadata")}>
-                  {t("metadata")}
-                </button>
+                <div className="tpl-listing-settings">
+                  <h3>
+                    <Settings2 size={16} />
+                    {t("listingInfo")}
+                  </h3>
+                  <small>{t("immediate")}</small>
+                  <button onClick={() => show("metadata")}>
+                    {t("metadata")}
+                  </button>
+                </div>
               </>
             )}
             {Array.from(
@@ -1253,7 +1456,9 @@ export function Editor({
           title={t(modal)}
           submit={t("confirm")}
           close={() => {
-            backRequested.current = false;
+            cancelNavigation.current?.();
+            cancelNavigation.current = null;
+            resumeNavigation.current = null;
             show("");
           }}
           save={async () => {
@@ -1263,9 +1468,10 @@ export function Editor({
               return;
             }
             if (modal === "leave") {
-              if (backRequested.current) {
+              if (resumeNavigation.current) {
                 allowPop.current = true;
-                window.history.back();
+                guardEditor(null);
+                resumeNavigation.current();
               } else close();
               return;
             }

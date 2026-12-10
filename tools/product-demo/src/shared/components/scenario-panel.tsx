@@ -183,6 +183,7 @@ export function ScenarioPanel({
             <label className="review-select">
               {t("voice.org")} · {t("demo.persona")}
               <DemoSelect
+                searchable
                 value=""
                 onChange={(e) => {
                   const [id, email] = e.target.value.split(":");
@@ -273,6 +274,7 @@ export function ScenarioPanel({
         <div>
           <h3 className="text-sm font-medium">{t("demo.persona")}</h3>
           <DemoSelect
+            searchable
             aria-label={t("demo.persona")}
             className="mt-2 h-11 w-full rounded-md border border-input bg-surface px-3 text-sm"
             value={app === "web" ? (q.get("operator") ?? personaId) : personaId}

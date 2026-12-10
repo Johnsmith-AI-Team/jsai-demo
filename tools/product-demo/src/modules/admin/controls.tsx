@@ -39,7 +39,8 @@ export function Filter({
   children: ReactNode;
 }) {
   return (
-    <DemoSelect searchable={searchable}
+    <DemoSelect
+      searchable={searchable}
       data-filter
       aria-label={label}
       value={value}

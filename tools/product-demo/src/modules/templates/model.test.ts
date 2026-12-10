@@ -11,17 +11,36 @@ import {
   structure,
 } from "./validation";
 import { currentVersion, layers } from "./types";
-import { align, resize, snappedMove } from "./geometry";
+import {
+  align,
+  resize,
+  snappedMove,
+  visibleMove,
+  keepOnStage,
+} from "./geometry";
 import {
   addProduct,
   applyToNewRoom,
   listings,
   switchVisuals,
 } from "./application";
-import { resolved, sessions } from "./library";
+import { layerTitle, resolved, sessions } from "./library";
 const admin = "platform-admin",
   operator = "platform-operator-a";
 describe("template administration", () => {
+  it("labels default layers locally and preserves an operator's custom name and package fields", () => {
+    const doc = currentVersion(seedAccess().templates.items[0]!).document;
+    const price = doc.productLayers.find(
+      (l) => l.binding?.kind === "product_price",
+    )!;
+    const translate = (key: string) =>
+      key === "product_price" ? "商品价格" : key;
+    expect(layerTitle(price, translate)).toBe("商品价格");
+    expect(price.name).toBe("product_price");
+    expect(layerTitle({ ...price, name: "限时折扣" }, translate)).toBe(
+      "限时折扣",
+    );
+  });
   it("archives retained customer media once per hash and preserves independent official references", () => {
     const s = seedAccess(),
       src = sessions[2]!,
@@ -109,6 +128,28 @@ describe("template administration", () => {
       "tpl_metadata",
       "tpl_save",
     ]);
+  });
+  it("relists an unchanged version without creating duplicate history or changing its version ID", () => {
+    const s = seedAccess(),
+      row = s.templates.items[0]!,
+      original = structuredClone(row.online);
+    for (let i = 0; i < 2; i++) {
+      applyTemplate(s, admin, {
+        op: "offline",
+        id: row.id,
+        expected: row.revision,
+      });
+      expect(
+        applyTemplate(s, admin, {
+          op: "publish",
+          id: row.id,
+          expected: row.revision,
+          consent: false,
+        }).error,
+      ).toBeUndefined();
+    }
+    expect(row.online).toEqual(original);
+    expect(row.history).toHaveLength(0);
   });
   it("can discard a draft or explicitly republish the previous version", () => {
     const s = seedAccess(),
@@ -249,6 +290,24 @@ describe("template administration", () => {
   });
 });
 describe("canvas and customer application contract", () => {
+  it("keeps every member of a mixed-size group reachable and centers proportional side-handle resizes", () => {
+    const boxes = [
+      { left: -90, top: 100, width: 100, height: 65 },
+      { left: 950, top: 1820, width: 200, height: 130 },
+    ];
+    expect(visibleMove(boxes, 900, 900)).toEqual({ dx: 129, dy: 99 });
+    expect(visibleMove(boxes, -900, -900)).toEqual({ dx: -9, dy: -164 });
+    expect(keepOnStage({ ...boxes[0]!, left: 2000 })).toMatchObject({
+      left: 1079,
+    });
+    const host =
+      seedAccess().templates.items[0]!.online!.document.globalLayers[1]!;
+    const resized = resize(host, "e", 80, 0, [], true);
+    expect(resized.top + resized.height / 2).toBeCloseTo(
+      host.top + host.height / 2,
+    );
+    expect(resized.width / resized.height).toBeCloseTo(9 / 16);
+  });
   it("preserves aspect ratio on all eight handles, snaps and aligns in logical pixels", () => {
     const s = seedAccess(),
       doc = s.templates.items[0]!.online!.document,
@@ -274,6 +333,8 @@ describe("canvas and customer application contract", () => {
     expect(resolved(price, {})).toBeNull();
     expect(resolved(ls[0]!, {})).toBeNull();
     expect(resolved(price, { product_price: "฿800" })).toBe("฿800");
+    expect(resolved(price, { product_price: "฿800" }, true)).toBe("$19.99");
+    expect(resolved(price, { product_price: "" }, true)).toBeNull();
   });
   it("uses the online track, copies existing and future product layers and preserves customized visuals during switching", () => {
     const s = seedAccess(),

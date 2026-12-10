@@ -181,7 +181,8 @@ export function OrgDialog({
           {field(
             o("successor"),
             <DemoSelect
-              searchable id="org-field"
+              searchable
+              id="org-field"
               data-initial-focus
               required
               className={select}
@@ -232,7 +233,8 @@ export function OrgDialog({
           {field(
             o("switch"),
             <DemoSelect
-              searchable id="org-field"
+              searchable
+              id="org-field"
               className={select}
               data-initial-focus
               value={chosen || org.id}

@@ -1,6 +1,6 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@ai-live/ui";
 import {
   Plus,
@@ -9,6 +9,13 @@ import {
   ScanLine,
   SlidersHorizontal,
   Clapperboard,
+  LayoutGrid,
+  List,
+  Eye,
+  ArrowUpRight,
+  SearchX,
+  Film,
+  Image as Picture,
 } from "lucide-react";
 import {
   DataTable,
@@ -40,6 +47,8 @@ import {
   useTemplates,
 } from "./ui";
 import "./templates.css";
+import "./gallery.css";
+import "./editor-panels.css";
 type Selection = { kind: string; id?: string; expected?: number };
 export function TemplatesPage() {
   const { time, name: personName } = useManagement();
@@ -54,6 +63,13 @@ export function TemplatesPage() {
     [err, fail] = useState(""),
     [term, search] = useState(""),
     [more, expand] = useState(false);
+  const layout = q.get("layout") === "table" ? "table" : "gallery";
+  function setLayout(next: "gallery" | "table") {
+    const url = new URL(window.location.href);
+    if (next === "table") url.searchParams.set("layout", next);
+    else url.searchParams.delete("layout");
+    window.history.replaceState(null, "", url);
+  }
   const [filters, filter] = useState<Record<string, string>>({}),
     [issue, setIssue] = useState(""),
     [, tick] = useState(0);
@@ -80,9 +96,31 @@ export function TemplatesPage() {
   function close() {
     set(undefined);
   }
-  const editorId = q.get("editor"),
+  // Some routers process history traversal before window popstate listeners.
+  // Keep a dirty editor mounted until its user accepts or cancels navigation.
+  const [guardedEditor, guardEditor] = useState<string | null>(null);
+  const lastEditor = useRef("");
+  const editorId = guardedEditor ?? q.get("editor"),
     editor = db.items.find((r) => r.id === editorId),
     row = db.items.find((r) => r.id === dialog?.id);
+  useLayoutEffect(() => {
+    if (editorId) {
+      lastEditor.current = editorId;
+    } else if (lastEditor.current) {
+      const trigger = document.querySelector<HTMLElement>(
+        '[data-template-id="' + CSS.escape(lastEditor.current) + '"]',
+      );
+      (
+        trigger ?? document.querySelector<HTMLElement>(".tpl-filters input")
+      )?.focus({
+        preventScroll: true,
+      });
+      trigger
+        ?.closest("article, tr")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      lastEditor.current = "";
+    }
+  }, [editorId]);
   if (!permitted(data, ui.id)) return <ManagementGate />;
   if (editorId)
     return editor ? (
@@ -90,7 +128,11 @@ export function TemplatesPage() {
         key={editor.id + "-" + ui.id}
         ui={ui}
         row={editor}
-        close={() => update({ editor: null })}
+        guardEditor={guardEditor}
+        close={() => {
+          guardEditor(null);
+          update({ editor: null });
+        }}
       />
     ) : (
       <ManagementPage page="templates">
@@ -162,6 +204,43 @@ export function TemplatesPage() {
         display={display}
       />
     );
+  function resetFilters() {
+    search("");
+    filter({});
+    setIssue("");
+  }
+  function actionMenu(r: Template) {
+    const actions = [
+      "preview",
+      ...(manage
+        ? [
+            "metadata",
+            ...(r.status !== "published" || r.draft ? ["publish"] : []),
+            ...(r.status === "published" ? ["offlineAction"] : []),
+            "copy",
+            "export",
+            ...(!r.ever_published ? ["delete"] : []),
+          ]
+        : []),
+      "audit",
+    ];
+    return (
+      <DemoSelect
+        aria-label={t("actions") + " " + r.code}
+        value=""
+        onChange={(e) => ask(e.target.value, r)}
+      >
+        <option value="">{t("more")}</option>
+        {actions.map((k) => (
+          <option value={k} key={k}>
+            {t(
+              k === "publish" && r.status === "published" ? "publishUpdate" : k,
+            )}
+          </option>
+        ))}
+      </DemoSelect>
+    );
+  }
   return (
     <ManagementPage
       page="templates"
@@ -169,11 +248,19 @@ export function TemplatesPage() {
         <>
           {manage && (
             <div className="mg-actions tpl-create-actions">
-              <Button variant="outline" onClick={() => ask("extract")}>
+              <Button
+                className="tpl-full-source"
+                variant="outline"
+                onClick={() => ask("extract")}
+              >
                 <ScanLine size={15} />
                 {t("extract")}
               </Button>
-              <Button variant="outline" onClick={() => ask("import")}>
+              <Button
+                className="tpl-full-source"
+                variant="outline"
+                onClick={() => ask("import")}
+              >
                 <FolderInput size={15} />
                 {t("import")}
               </Button>
@@ -181,12 +268,22 @@ export function TemplatesPage() {
                 <Plus size={15} />
                 {t("create")}
               </Button>
+              <DemoSelect
+                className="tpl-mobile-sources"
+                value=""
+                aria-label={t("moreSources")}
+                onChange={(e) => ask(e.target.value)}
+              >
+                <option value="">{t("moreSources")}</option>
+                <option value="import">{t("import")}</option>
+                <option value="extract">{t("extract")}</option>
+              </DemoSelect>
             </div>
           )}
         </>
       }
     >
-      <section className="mg-panel tpl-library">
+      <section className="mg-panel tpl-library" data-filters-open={more}>
         <div className="tpl-library-head">
           <div>
             <Clapperboard size={20} />
@@ -197,32 +294,59 @@ export function TemplatesPage() {
                 : matches.length + " / " + db.items.length}
             </small>
           </div>
-          <button className="mg-link" onClick={() => sampleDownload(ui)}>
-            <FileDown size={15} />
-            {t("sample")}
-          </button>
+          <div className="tpl-library-controls">
+            <div
+              className="tpl-view-switch"
+              role="group"
+              aria-label={t("layoutView")}
+            >
+              {(
+                [
+                  ["gallery", LayoutGrid],
+                  ["table", List],
+                ] as const
+              ).map(([key, Icon]) => (
+                <button
+                  key={key}
+                  aria-pressed={layout === key}
+                  onClick={() => setLayout(key)}
+                >
+                  <Icon size={15} />
+                  {t(key === "table" ? "tableView" : "galleryView")}
+                </button>
+              ))}
+            </div>
+            <button
+              className="mg-link tpl-sample-download"
+              aria-label={t("sample")}
+              title={t("sample")}
+              onClick={() => sampleDownload(ui)}
+            >
+              <FileDown size={15} />
+              <span>{t("sample")}</span>
+            </button>
+          </div>
         </div>
         <div className="tpl-filters">
           <SearchField value={term} onChange={search} label={t("search")} />
           {choose("status", ["draft", "published", "offline"])}
           {choose("platforms", ["Shopee", "TikTok Shop"])}
-          <button onClick={() => expand(!more)} aria-expanded={more}>
+          <button
+            className="tpl-filter-toggle"
+            onClick={() => expand(!more)}
+            aria-expanded={more}
+          >
             <SlidersHorizontal size={15} />
             {t("filters")}
-            {Object.entries(filters).some(
-              ([k, v]) => v && !["status", "platforms"].includes(k),
-            ) && <i className="tpl-dot" />}
+            {(issue || Object.values(filters).some(Boolean)) && (
+              <small>
+                {Object.values(filters).filter(Boolean).length +
+                  Number(!!issue)}
+              </small>
+            )}
           </button>
           {(term || issue || Object.values(filters).some(Boolean)) && (
-            <button
-              onClick={() => {
-                search("");
-                filter({});
-                setIssue("");
-              }}
-            >
-              {t("resetFilters")}
-            </button>
+            <button onClick={resetFilters}>{t("resetFilters")}</button>
           )}
           {more && (
             <>
@@ -254,118 +378,173 @@ export function TemplatesPage() {
             </button>
           ))}
         </div>
-        <DataTable
-          label={t("library")}
-          cols={[
-            "template",
-            "distribution",
-            "partners",
-            "status",
-            "usage",
-            "actions",
-          ].map((k) => t(k))}
-          rows={matches.map((r) => {
-            const v = currentVersion(r),
-              alerts = anomalies(r);
-            const actions = [
-              "preview",
-              ...(manage
-                ? [
-                    "metadata",
-                    ...(r.status !== "published" || r.draft ? ["publish"] : []),
-                    ...(r.status === "published" ? ["offlineAction"] : []),
-                    "copy",
-                    "export",
-                    ...(!r.ever_published ? ["delete"] : []),
-                  ]
-                : []),
-              "audit",
-            ];
-            return {
-              id: r.id,
-              cells: [
-                <div className="tpl-row-info" key="info">
+        {!matches.length ? (
+          <div className="tpl-empty-results" role="status">
+            <SearchX size={26} />
+            <strong>{t("noMatches")}</strong>
+            <button className="mg-link" onClick={resetFilters}>
+              {t("resetFilters")}
+            </button>
+          </div>
+        ) : layout === "gallery" ? (
+          <div className="tpl-gallery">
+            {matches.map((r) => {
+              const v = currentVersion(r),
+                alerts = anomalies(r).filter((k) => k !== "invalidPartner");
+              const MotionIcon = motion(v) === "dynamic" ? Film : Picture;
+              return (
+                <article
+                  className="tpl-template-card"
+                  key={r.id}
+                  aria-label={r.code}
+                >
                   <button
-                    className="tpl-thumbnail"
-                    aria-label={t("preview") + " " + r.code}
+                    className="tpl-gallery-cover"
                     onClick={() => ask("preview", r)}
+                    aria-label={t("preview") + " " + r.code}
                   >
-                    <MaterialView m={db.materials[v.cover]} />
+                    <MaterialView m={db.materials[v.cover]} matte />
+                    <span className={"tpl-status " + r.status}>
+                      {t(r.status)}
+                    </span>
+                    <span className="tpl-cover-preview" aria-hidden="true">
+                      <Eye size={14} />
+                      {t("preview")}
+                    </span>
                   </button>
-                  <div>
-                    <small>{r.code}</small>
+                  <div className="tpl-card-content">
+                    <div className="tpl-card-class">
+                      <span>{r.meta.platforms.join(" / ") || t("unset")}</span>
+                      <span>
+                        <MotionIcon size={13} />
+                        {t(motion(v))}
+                      </span>
+                    </div>
                     <button
                       className="tpl-title-link"
+                      data-template-id={r.id}
                       onClick={() => openEditor(r.id)}
                     >
                       {r.meta.names.en || r.code}
                     </button>
-                    <span>{r.meta.names.zh}</span>
-                    <small>
-                      9:16 · {t(motion(v))} · {ui.label(v.pose)}
-                    </small>
-                  </div>
-                </div>,
-                <div key="tags" className="tpl-cell">
-                  <b>{r.meta.platforms.join(" / ")}</b>
-                  <span>
-                    {(["categories", "styles", "regions", "languages"] as const)
-                      .flatMap((k) =>
-                        r.meta[k].map((v) => ui.option(ui.dict[k], v)),
-                      )
-                      .join(" · ")}
-                  </span>
-                </div>,
-                <Partners key="partners" ui={ui} meta={r.meta} />,
-                <div key="status" className="tpl-cell">
-                  <b className={"tpl-status " + r.status}>{t(r.status)}</b>
-                  {alerts
-                    .filter((k) => k !== "invalidPartner")
-                    .map((k) => (
-                      <small className="tpl-warn" key={k}>
+                    {r.meta.names.zh && <p>{r.meta.names.zh}</p>}
+                    <Partners ui={ui} meta={r.meta} compact />
+                    {alerts.map((k) => (
+                      <small key={k} className="tpl-card-notice">
                         {t(k)}
                       </small>
                     ))}
-                  <small>
-                    {r.meta.badge ? t(r.meta.badge) + " · " : ""}
-                    {t("weight")} {r.meta.weight}
-                  </small>
-                  {r.updatedAt && (
-                    <small title={t("updated")}>
-                      {time(r.updatedAt)} ·{" "}
-                      {personName(r.updatedBy ?? "system")}
+                  </div>
+                  <div className="tpl-card-footer">
+                    <button
+                      className="mg-link"
+                      onClick={() => openEditor(r.id)}
+                    >
+                      {t(manage ? "edit" : "readOnly")}
+                      <ArrowUpRight size={14} />
+                    </button>
+                    {actionMenu(r)}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <DataTable
+            label={t("library")}
+            cols={[
+              "template",
+              "distribution",
+              "partners",
+              "status",
+              "usage",
+              "actions",
+            ].map((k) => t(k))}
+            rows={matches.map((r) => {
+              const v = currentVersion(r),
+                alerts = anomalies(r);
+              return {
+                id: r.id,
+                cells: [
+                  <div className="tpl-row-info" key="info">
+                    <button
+                      className="tpl-thumbnail"
+                      aria-label={t("preview") + " " + r.code}
+                      onClick={() => ask("preview", r)}
+                    >
+                      <MaterialView m={db.materials[v.cover]} />
+                    </button>
+                    <div>
+                      <small>{r.code}</small>
+                      <button
+                        className="tpl-title-link"
+                        data-template-id={r.id}
+                        onClick={() => openEditor(r.id)}
+                      >
+                        {r.meta.names.en || r.code}
+                      </button>
+                      <span>{r.meta.names.zh}</span>
+                      <small>
+                        9:16 · {t(motion(v))} · {ui.label(v.pose)}
+                      </small>
+                    </div>
+                  </div>,
+                  <div key="tags" className="tpl-cell">
+                    <b>{r.meta.platforms.join(" / ")}</b>
+                    <span>
+                      {(
+                        [
+                          "categories",
+                          "styles",
+                          "regions",
+                          "languages",
+                        ] as const
+                      )
+                        .flatMap((k) =>
+                          r.meta[k].map((v) => ui.option(ui.dict[k], v)),
+                        )
+                        .join(" · ")}
+                    </span>
+                  </div>,
+                  <Partners key="partners" ui={ui} meta={r.meta} />,
+                  <div key="status" className="tpl-cell">
+                    <b className={"tpl-status " + r.status}>{t(r.status)}</b>
+                    {alerts
+                      .filter((k) => k !== "invalidPartner")
+                      .map((k) => (
+                        <small className="tpl-warn" key={k}>
+                          {t(k)}
+                        </small>
+                      ))}
+                    <small>
+                      {r.meta.badge ? t(r.meta.badge) + " · " : ""}
+                      {t("weight")} {r.meta.weight}
                     </small>
-                  )}
-                </div>,
-                <span key="usage" className="tpl-count">
-                  {r.recent.toLocaleString(ui.locale)} /{" "}
-                  {r.total.toLocaleString(ui.locale)}
-                </span>,
-                <div className="tpl-row-actions" key="actions">
-                  <button className="mg-link" onClick={() => openEditor(r.id)}>
-                    {t(manage ? "edit" : "readOnly")}
-                  </button>
-                  <DemoSelect
-                    aria-label={t("actions") + " " + r.code}
-                    value=""
-                    onChange={(e) => ask(e.target.value, r)}
-                  >
-                    <option value="">{t("more")}</option>
-                    {actions.map((k) => (
-                      <option value={k} key={k}>
-                        {t(
-                          k === "publish" && r.status === "published"
-                            ? "publishUpdate"
-                            : k,
-                        )}
-                      </option>
-                    ))}
-                  </DemoSelect>
-                </div>,
-              ],
-            };
-          })}
-        />
+                    {r.updatedAt && (
+                      <small title={t("updated")}>
+                        {time(r.updatedAt)} ·{" "}
+                        {personName(r.updatedBy ?? "system")}
+                      </small>
+                    )}
+                  </div>,
+                  <span key="usage" className="tpl-count">
+                    {r.recent.toLocaleString(ui.locale)} /{" "}
+                    {r.total.toLocaleString(ui.locale)}
+                  </span>,
+                  <div className="tpl-row-actions" key="actions">
+                    <button
+                      className="mg-link"
+                      onClick={() => openEditor(r.id)}
+                    >
+                      {t(manage ? "edit" : "readOnly")}
+                    </button>
+                    {actionMenu(r)}
+                  </div>,
+                ],
+              };
+            })}
+          />
+        )}
       </section>
       {dialog?.kind === "create" && manage && (
         <Dialog
@@ -436,7 +615,15 @@ export function TemplatesPage() {
       {row && dialog && (
         <>
           {dialog.kind === "preview" && (
-            <Preview ui={ui} row={row} close={close} />
+            <Preview
+              ui={ui}
+              row={row}
+              close={close}
+              edit={() => {
+                close();
+                openEditor(row.id);
+              }}
+            />
           )}
           {dialog.kind === "audit" && (
             <Dialog title={t("audit") + " · " + row.code} close={close}>

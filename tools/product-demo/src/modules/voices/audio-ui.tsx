@@ -31,7 +31,7 @@ import { editVoices } from "./store";
 import { testVoice } from "./public-model";
 import { canManage } from "./access";
 import { byChar } from "./previews";
-import { durations } from "./waveforms";
+import { durations, peaks } from "./waveforms";
 
 export function useDictionary() {
   const d = useAccess().voices,
@@ -93,18 +93,23 @@ export function previewTrack(v: Sound, code: string, name: string): Track {
 export function QuickPlay({
   track,
   shared,
+  waveform = false,
 }: {
   track: Track;
   shared?: Playback;
+  waveform?: boolean;
 }) {
   const local = usePlayback(),
     player = shared ?? local,
     t = useTranslations("voice"),
     active =
       (player.playing || player.waiting) && player.track?.id === track.id;
+  const elapsed = player.track?.id === track.id ? player.pos : 0;
+  const fraction = elapsed / (track.seconds || 1);
   return (
     <span
       className="vm-play"
+      data-waveform={waveform}
       data-playing={active}
       aria-busy={active && player.waiting}
     >
@@ -127,8 +132,24 @@ export function QuickPlay({
         ) : (
           <Play size={15} fill="currentColor" />
         )}
+        {waveform && track.src && (
+          <span className="vm-mini-audio" aria-hidden="true">
+            <span className="vm-mini-wave">
+              {peaks[track.lang]
+                .filter((_, index) => index % 5 === 0)
+                .map((height, index, bars) => (
+                  <i
+                    key={index}
+                    data-elapsed={index / bars.length < fraction}
+                    style={{ height: height + "%" }}
+                  />
+                ))}
+            </span>
+            <span>{timecode(elapsed || track.seconds || 0)}</span>
+          </span>
+        )}
       </button>
-      {active && <small>{timecode(player.pos)}</small>}
+      {active && !waveform && <small>{timecode(player.pos)}</small>}
       {!shared && player.error && (
         <button
           type="button"
@@ -244,6 +265,7 @@ export function UploadClip({
     <div className="vm-stack">
       <div
         className="vm-drop"
+        data-filled={!!clip}
         data-over={over}
         aria-busy={busy}
         onDragOver={(e) => {
@@ -275,15 +297,22 @@ export function UploadClip({
         />
         <button
           type="button"
-          className="mg-link"
+          className="vm-drop-target"
           disabled={busy}
+          aria-label={t(busy ? "checking" : clip ? "replace" : "choose")}
           onClick={() => input.current?.click()}
         >
-          <Upload size={15} />
-          {t(busy ? "checking" : clip ? "replace" : "choose")}
-        </button>{" "}
-        {t(over ? "dropHere" : "drop")}
-        <p>{t("mediaLimits")}</p>
+          <span className="vm-upload-icon">
+            <Upload size={20} />
+          </span>
+          <span>
+            <strong>
+              {t(busy ? "checking" : clip ? "replace" : "choose")}
+            </strong>{" "}
+            {t(over ? "dropHere" : "drop")}
+            <small>{t("mediaLimits")}</small>
+          </span>
+        </button>
       </div>
       <div className="vm-line">
         {(["sample", "videoSample", "longSample"] as const).map((k, i) => (
@@ -345,8 +374,15 @@ export function PreviewSummary({ v, codes }: { v: Sound; codes: string[] }) {
     done = codes.filter((k) => v.previews[k]?.state === "success").length,
     errors = codes.filter((k) => v.previews[k]?.error).length;
   return (
-    <span className="vm-pair">
+    <span className="vm-pair vm-preview-coverage" data-issue={!!errors}>
       {t("progress", { done, n: codes.length })}
+      <span className="vm-coverage-line" aria-hidden="true">
+        <i
+          style={{
+            width: (codes.length ? (100 * done) / codes.length : 0) + "%",
+          }}
+        />
+      </span>
       <small className={errors ? "vm-red" : ""}>
         {errors
           ? t("errors", { n: errors })
@@ -533,7 +569,11 @@ export function TestDrawer({
             <small>{t("sampleNote")}</small>
             <label>
               {t("testLang")}
-              <DemoSelect searchable value={code} onChange={(e) => set(e.target.value)}>
+              <DemoSelect
+                searchable
+                value={code}
+                onChange={(e) => set(e.target.value)}
+              >
                 {options("languages")}
               </DemoSelect>
             </label>

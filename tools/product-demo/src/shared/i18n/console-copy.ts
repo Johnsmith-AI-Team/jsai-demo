@@ -1,4 +1,14 @@
 const labels = {
+  marketAndTeam: ["市场与运营", "Market & team", "市場・担当者"],
+  serviceOverview: ["客户服务状态", "Customer service status", "顧客のサービス状態"],
+  removeFacet: ["移除筛选 · {name}", "Remove filter · {name}", "条件を解除 · {name}"],
+  orgProfile: ["组织档案", "Organization profile", "組織プロフィール"],
+  operatingTeam: ["运营归属", "Operations team", "運営担当"],
+  fullLedger: ["查看完整流水", "View full history", "全履歴を表示"],
+  scopedMinutes: ["本公司分配的直播时长", "Minutes from your agency", "自社が配分した配信時間"],
+  datesThrough: ["到期日 {date}", "Expires {date}", "有効期限 {date}"],
+  memberCount: ["{n} 位成员", "{n, plural, one {# member} other {# members}}", "メンバー {n} 名"],
+  storeCount: ["{n} 家店铺", "{n, plural, one {# store} other {# stores}}", "連携店舗 {n} 件"],
   voice_editPublic: ["编辑公共声音", "Edit public voice", "公開音声を編集"],
   voice_resubmit: ["重提定制声音", "Resubmit custom voice", "音声を再申請"],
   voice_languages: ["维护直播语种", "Update language", "配信言語を更新"],
@@ -99,7 +109,7 @@ const labels = {
     "開始日は終了日以前にしてください。",
   ],
   swapDates: ["交换日期", "Swap dates", "日付を入れ替える"],
-  recordCount: ["共 {n} 条记录", "{n} records", "全 {n} 件"],
+  recordCount: ["共 {n} 条记录", "{n, plural, one {# record} other {# records}}", "全 {n} 件"],
   seeChanges: ["变更内容", "Changes", "変更内容"],
   noDraftDiff: [
     "尚未修改任何业务开关。",
@@ -399,6 +409,8 @@ const labels = {
   sync: ["最近同步", "Last synced", "最終同期"],
   member: ["普通成员", "Member", "一般メンバー"],
   joined: ["加入时间", "Joined", "参加日"],
+  ownerRevokeNote: ["撤销后，当前链接立即失效。需要时可重新发起邀请。", "Revoking immediately invalidates this link. You can issue a new invitation afterwards.", "取り消すと現在のリンクはすぐに無効になります。必要に応じて再招待できます。"],
+  revokeOwnerInvite: ["撤销邀请", "Revoke invitation", "招待を取り消す"],
   resendOwner: ["重发激活邀请", "Resend activation", "有効化の招待を再送"],
   replaceOwner: [
     "更换首位主管理员邮箱",

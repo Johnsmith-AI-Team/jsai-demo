@@ -1,7 +1,18 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
-import { useState } from "react";
-import { SlidersHorizontal, SearchX } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  SlidersHorizontal,
+  SearchX,
+  Building2,
+  CircleCheck,
+  Timer,
+  Mail,
+  CircleDashed,
+  Hourglass,
+  CirclePause,
+  X,
+} from "lucide-react";
 import { useLocaleState } from "./locale-state";
 import { useLocale } from "@ai-live/i18n/react";
 
@@ -33,6 +44,12 @@ export const blankProfile: Profile = {
 const unique = (i: 0 | 1 | 2 | 3) => [
   ...new Set<string>(customerMarkets.map((row) => row[i])),
 ];
+export function useMarketName() {
+  const locale = useLocale();
+  const names = new Intl.DisplayNames(locale, { type: "region" });
+  return (code: string) => /^[A-Z]{2}$/.test(code) ? names.of(code) ?? code : code;
+}
+
 export function ProfileFields({
   profile: v,
   set,
@@ -55,8 +72,8 @@ export function ProfileFields({
   const { m, t, data, person, id } = useManagement(),
     locale = useLocale(),
     internal = person?.org === platform;
-  const lang = new Intl.DisplayNames([locale], { type: "language" }),
-    region = new Intl.DisplayNames([locale], { type: "region" });
+  const lang = new Intl.DisplayNames([locale], { type: "language" });
+  const marketName = useMarketName();
   const field = (k: keyof Profile) => ({
     value: v[k],
     onChange: (e: { target: { value: string } }) =>
@@ -70,7 +87,12 @@ export function ProfileFields({
   ) => (
     <label>
       {m(label)}
-      <DemoSelect searchable={["country","lang","zone"].includes(k) || undefined} {...field(k)}>{options(values, format)}</DemoSelect>
+      <DemoSelect
+        searchable={["country", "lang", "zone"].includes(k) || undefined}
+        {...field(k)}
+      >
+        {options(values, format)}
+      </DemoSelect>
     </label>
   );
   return (
@@ -112,7 +134,7 @@ export function ProfileFields({
           "country",
           "market",
           unique(0),
-          (k) => region.of(k) + " · " + k,
+          (k) => marketName(k) + " · " + k,
         )}
         {choices("lang", "language", unique(1), (k) => lang.of(k) ?? k)}
         {choices("zone", "timezone", ["UTC", ...unique(2), "Asia/Shanghai"])}
@@ -127,7 +149,11 @@ export function ProfileFields({
         {setAgency && (
           <label>
             {m("partner")}
-            <DemoSelect searchable value={agency} onChange={(e) => setAgency(e.target.value)}>
+            <DemoSelect
+              searchable
+              value={agency}
+              onChange={(e) => setAgency(e.target.value)}
+            >
               <option value="">{m("direct")}</option>
               {data.agencies
                 .filter((a) => agencyOn(a))
@@ -167,6 +193,8 @@ export function useCustomerFilters(
     [agencyId, setAgency] = useLocaleState("customer-fields-agency", ""),
     [live, setLive] = useLocaleState("customer-fields-live", ""),
     [origin, setOrigin] = useLocaleState("customer-fields-origin", "");
+  const facetsId = useId();
+  const marketName = useMarketName();
   const internal = person?.org === platform;
   const [expanded, expand] = useState(false);
   const group =
@@ -212,39 +240,94 @@ export function useCustomerFilters(
           (a) => a.id === agency && agencyOn(a) && a.ids.includes(c.id),
         )),
   );
-  const list = base.filter((c) => !state || service(data, c) === state);
+  const states = new Map(base.map((c) => [c.id, service(data, c)]));
+  const totals = new Map<string, number>();
+  for (const status of states.values())
+    totals.set(status, (totals.get(status) ?? 0) + 1);
+  const list = base.filter((c) => !state || states.get(c.id) === state);
+  const icons = {
+    all: Building2,
+    activeService: CircleCheck,
+    soonService: Timer,
+    pending: Mail,
+    unopened: CircleDashed,
+    ended: Hourglass,
+    disabled: CirclePause,
+  };
   const rail = (
-    <MotionRail className="mc-rail" value={state} label={m("service")}>
-      {["", ...serviceStates].map((key) => (
-        <button
-          key={key}
-          aria-pressed={state === key}
-          onClick={() => setState(key)}
-        >
-          {m(key || "all")}
-          <span>
-            {key
-              ? base.filter((c) => service(data, c) === key).length
-              : base.length}
-          </span>
-        </button>
-      ))}
+    <MotionRail
+      className="mc-rail mc-status-board"
+      value={state}
+      label={m("serviceOverview")}
+    >
+      {(["all", ...serviceStates] as const).map((key) => {
+        const value = key === "all" ? "" : key;
+        const Icon = icons[key];
+        const total = value ? (totals.get(value) ?? 0) : base.length;
+        return (
+          <button
+            type="button"
+            key={key}
+            data-state={key}
+            aria-pressed={state === value}
+            onClick={() => setState(value)}
+          >
+            <span className="mc-state-label">{m(key)}</span>
+            <strong key={total}>{total}</strong>
+            <Icon size={17} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+        );
+      })}
     </MotionRail>
   );
+  const facets = [
+    {
+      value: compact ? state : live,
+      label: m(compact ? "service" : "liveActivity"),
+      text: m((compact ? state : live) || "all"),
+      reset: compact ? setState : setLive,
+    },
+    {
+      value: origin,
+      label: m("origin"),
+      text: m(origin === "self" ? "originSelf" : "originAdmin"),
+      reset: setOrigin,
+    },
+    { value: country, label: m("market"), text: marketName(country), reset: setCountry },
+    {
+      value: group,
+      label: m("group"),
+      text: data.groups.find((g) => g.id === group)?.name,
+      reset: setGroup,
+    },
+    {
+      value: agency,
+      label: m("partner"),
+      text: data.agencies.find((a) => a.id === agency)?.name,
+      reset: setAgency,
+    },
+  ].filter((facet) => facet.value);
   const filters = (
-    <div className="mg-tools mc-tools mc-customer-filters">
+    <div
+      data-filtered={Boolean(q || state || count)}
+      className={
+        "mg-tools mc-tools mc-customer-filters" +
+        (compact ? "" : " mc-directory-tools")
+      }
+    >
       <SearchField value={q} onChange={setQ} label={m("searchCustomers")} />
       <button
         type="button"
         className="mc-toggle"
         aria-expanded={expanded}
+        aria-controls={facetsId}
         onClick={() => expand(!expanded)}
       >
         <SlidersHorizontal size={15} />
         {m("filterToggle")}
         {count > 0 && " · " + count}
       </button>
-      <div className="mc-facets" data-open={expanded}>
+      <div id={facetsId} className="mc-facets" data-open={expanded}>
         <div>
           {compact ? (
             <Filter label={m("service")} value={state} set={setState}>
@@ -260,36 +343,69 @@ export function useCustomerFilters(
               m(k === "self" ? "originSelf" : "originAdmin"),
             )}
           </Filter>
-          <Filter label={m("market")} value={country} set={setCountry}>
-            {options(unique(0))}
-          </Filter>
-          {internal && !compact && (
-            <Filter searchable label={m("group")} value={group} set={setGroup}>
-              {data.groups
-                .filter((g) => person?.all || person?.groups.includes(g.id))
-                .map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
+          <div className="mc-extra-filters">
+            <Filter
+              searchable
+              label={m("market")}
+              value={country}
+              set={setCountry}
+            >
+              {options(unique(0), (code) => marketName(code) + " · " + code)}
             </Filter>
-          )}
-          {internal && (
-            <Filter searchable label={m("partner")} value={agency} set={setAgency}>
-              {data.agencies
-                .filter(
-                  (a) =>
-                    agencyOn(a) && customers.some((c) => a.ids.includes(c.id)),
-                )
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-            </Filter>
-          )}
+            {internal && !compact && (
+              <Filter
+                searchable
+                label={m("group")}
+                value={group}
+                set={setGroup}
+              >
+                {data.groups
+                  .filter((g) => person?.all || person?.groups.includes(g.id))
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+              </Filter>
+            )}
+            {internal && (
+              <Filter
+                searchable
+                label={m("partner")}
+                value={agency}
+                set={setAgency}
+              >
+                {data.agencies
+                  .filter(
+                    (a) =>
+                      agencyOn(a) &&
+                      customers.some((c) => a.ids.includes(c.id)),
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </Filter>
+            )}
+          </div>
         </div>
       </div>
+      {!compact && !expanded && facets.length > 0 && (
+        <div className="mc-filter-chips">
+          {facets.map(({ label, text, reset }) => (
+            <button
+              type="button"
+              key={label}
+              aria-label={m("removeFacet", { name: label })}
+              onClick={() => reset("")}
+            >
+              {label} · {text}
+              <X size={12} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
       <small className="mc-count" role="status">
         {m("matchCount", { n: list.length })}
       </small>

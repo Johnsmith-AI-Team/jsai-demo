@@ -234,16 +234,34 @@ export function ImportDialog({
           </LinkButton>
         </>
       )}
-      <strong role="status">
-        {loading
-          ? t("readingFile")
-          : t("report", {
-              total: checked.length,
-              good,
-              skip: skipped,
-              bad: issues.length - skipped,
-            })}
-      </strong>
+      <div role="status">
+        <span className={loading ? undefined : "sr-only"}>
+          {loading
+            ? t("readingFile")
+            : t("report", {
+                total: checked.length,
+                good,
+                skip: skipped,
+                bad: issues.length - skipped,
+              })}
+        </span>
+        {!loading && (
+          <div className="sf-import-report" aria-hidden="true">
+            <div data-kind="ready">
+              <small>{t("readyRows")}</small>
+              <strong>{good}</strong>
+            </div>
+            <div>
+              <small>{t("skippedRows")}</small>
+              <strong>{skipped}</strong>
+            </div>
+            <div data-kind={issues.length > skipped ? "invalid" : undefined}>
+              <small>{t("invalidRows")}</small>
+              <strong>{issues.length - skipped}</strong>
+            </div>
+          </div>
+        )}
+      </div>
       {!!issues.length && (
         <>
           <LinkButton

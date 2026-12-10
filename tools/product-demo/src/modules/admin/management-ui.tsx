@@ -92,11 +92,19 @@ export function ManagementPage({
   page,
   title,
   action,
+  description,
+  metadata,
+  parentLink,
+  icon,
   children,
 }: {
   page: string;
   title?: string;
   action?: ReactNode;
+  description?: string;
+  metadata?: ReactNode;
+  parentLink?: { label: string; open: () => void };
+  icon?: ReactNode;
   children: ReactNode;
 }) {
   const m = useTranslations("management"),
@@ -105,6 +113,10 @@ export function ManagementPage({
     <div className="admin-dashboard mg-page">
       <AdminPageHeader
         title={title ?? m(page)}
+        description={description}
+        metadata={metadata}
+        parentLink={parentLink}
+        icon={icon}
         path={
           ["words","comments","bans"].includes(page) ? ["business", "safety", page] : page === "voice-settings"
             ? ["systemMenu", page]
@@ -181,10 +193,12 @@ export function StateBadge({
 }
 export function DataTable({
   cols,
+  columnKeys,
   rows,
   label,
 }: {
   cols: string[];
+  columnKeys?: string[];
   rows: { id: string; cells: ReactNode[]; open?: () => void }[];
   label: string;
 }) {
@@ -250,7 +264,7 @@ export function DataTable({
               }
             >
               {r.cells.map((v, i) => (
-                <td key={cols[i]} role="cell" data-label={cols[i]}>
+                <td key={cols[i]} role="cell" data-label={cols[i]} data-column={columnKeys?.[i]}>
                   {v}
                 </td>
               ))}
@@ -275,6 +289,7 @@ export function Dialog({
   dirty = false,
   error,
   wide = false,
+  drawer = false,
   footer,
   disabled = false,
   danger = false,
@@ -290,6 +305,7 @@ export function Dialog({
   dirty?: boolean;
   error?: string;
   wide?: boolean;
+  drawer?: boolean;
   footer?: ReactNode;
   disabled?: boolean;
 }) {
@@ -341,7 +357,8 @@ export function Dialog({
   return (
     <DesignLayer
       title={discard ? m("discard") : title}
-      name={wide ? "management-wide" : "management"}
+      name={drawer ? "management-drawer" : wide ? "management-wide" : "management"}
+      kind={drawer ? "drawer" : "modal"}
       close={cancel}
     >
       {discard && (

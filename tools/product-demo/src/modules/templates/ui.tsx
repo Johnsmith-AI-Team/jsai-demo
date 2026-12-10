@@ -1,6 +1,7 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
 import Image from "next/image";
+import { Upload, UsersRound, ImageOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations, useLocale } from "@ai-live/i18n/react";
 import { useAccess } from "../../shared/scenario/admin-access-store";
@@ -67,6 +68,38 @@ export function Field({
     </label>
   );
 }
+export function FilePicker({
+  label,
+  accept,
+  hint,
+  onFile,
+}: {
+  label: string;
+  accept: string;
+  hint: string;
+  onFile: (file: File) => void;
+}) {
+  const t = useTranslations("template");
+  return (
+    <Field label={label}>
+      <span className="tpl-file-picker">
+        <Upload size={16} aria-hidden="true" />
+        <span aria-hidden="true">{t("chooseFile")}</span>
+        <small>{hint}</small>
+        <input
+          aria-label={label}
+          type="file"
+          accept={accept}
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (file) onFile(file);
+          }}
+        />
+      </span>
+    </Field>
+  );
+}
 export function Select({
   searchable,
   label,
@@ -88,7 +121,8 @@ export function Select({
 }) {
   return (
     <Field label={label}>
-      <DemoSelect searchable={searchable}
+      <DemoSelect
+        searchable={searchable}
         aria-label={label}
         value={value}
         disabled={disabled}
@@ -107,11 +141,14 @@ export function Select({
 export function MaterialView({
   m,
   video = false,
+  matte = false,
 }: {
   m?: Material;
   video?: boolean;
+  matte?: boolean;
 }) {
-  const [stored, set] = useState({ id: "", url: "" });
+  const t = useTranslations("template");
+  const [stored, set] = useState({ id: "", url: "", failed: false });
   useEffect(() => {
     if (!m || m.builtin) return;
     let url = "",
@@ -120,10 +157,12 @@ export function MaterialView({
       .then((blob) => {
         if (live) {
           url = URL.createObjectURL(blob);
-          set({ id: m.id, url });
+          set({ id: m.id, url, failed: false });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) set({ id: m.id, url: "", failed: true });
+      });
     return () => {
       live = false;
       if (url) URL.revokeObjectURL(url);
@@ -134,7 +173,42 @@ export function MaterialView({
     : stored.id === m?.id
       ? stored.url
       : "";
-  if (!url) return <span className="tpl-placeholder">9:16</span>;
+  if (!url)
+    return matte ? (
+      <span className="tpl-cover-empty">
+        <ImageOff size={24} />
+        {t(
+          !m
+            ? "noCover"
+            : stored.id === m.id && stored.failed
+              ? "unavailableCover"
+              : "loadingFrame",
+        )}
+      </span>
+    ) : (
+      <span className="tpl-placeholder">9:16</span>
+    );
+  if (matte)
+    return (
+      <span className="tpl-matted-image">
+        <Image
+          unoptimized
+          src={url}
+          alt=""
+          fill
+          sizes="300px"
+          className="tpl-cover-wash"
+        />
+        <Image
+          unoptimized
+          src={url}
+          alt=""
+          width={m?.width ?? 270}
+          height={m?.height ?? 480}
+          className="tpl-cover-print"
+        />
+      </span>
+    );
   return video ? (
     <video src={url} controls muted playsInline />
   ) : (
@@ -147,15 +221,26 @@ export function MaterialView({
     />
   );
 }
-export function Partners({ ui, meta }: { ui: UI; meta: Metadata }) {
+export function Partners({
+  ui,
+  meta,
+  compact = false,
+}: {
+  ui: UI;
+  meta: Metadata;
+  compact?: boolean;
+}) {
   const { anchor, voice, invalid } = partners(ui.data, meta);
   return (
-    <div className="tpl-partners">
+    <div className={"tpl-partners" + (compact ? " tpl-partners-compact" : "")}>
+      {compact && <UsersRound size={15} aria-label={ui.t("partners")} />}
       <span>
         {anchor ? localized(anchor.name, ui.locale) : "—"} ·{" "}
         {voice ? localized(voice.name, ui.locale) : "—"}
       </span>
-      {meta.interaction && <small>{ui.label(meta.interaction)}</small>}
+      {!compact && meta.interaction && (
+        <small>{ui.label(meta.interaction)}</small>
+      )}
       {voice && available(voice) && (
         <QuickPlay
           track={previewTrack(

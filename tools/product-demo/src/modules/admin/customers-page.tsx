@@ -6,10 +6,11 @@ import { useLocale } from "@ai-live/i18n/react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@ai-live/ui";
 import {
-  ArrowLeft,
+  UsersRound,
   Clock3,
   Mail,
   ChevronRight,
+  ChevronDown,
   Store,
   ArrowUpRight,
   Plus,
@@ -51,6 +52,7 @@ import {
   ProfileFields,
   blankProfile,
   useCustomerFilters,
+  useMarketName,
 } from "./customer-fields";
 import { CustomerTab, CustomerAction, shopStatus } from "./customer-tabs";
 import { ManagementGate } from "./management-gate";
@@ -64,24 +66,32 @@ export function ServiceBadge({ customer: c }: { customer: CustomerAccount }) {
   ]
     .filter(Boolean)
     .sort()[0];
+  const missingMinutes =
+    state === "ended" && balance(data, c.id, "live_duration") === 0;
+  const lastChange =
+    state === "ended"
+      ? data.ledger.find(
+          (row) =>
+            row.to === c.id &&
+            row.kind ===
+              (missingMinutes ? "live_duration" : "live_concurrency"),
+        )
+      : undefined;
+  const elapsed = lastChange?.action === "expire";
+  const date = state === "soonService" ? ends : elapsed ? lastChange.until : "";
+  const remaining = date
+    ? Math.ceil((Date.parse(date) - Date.parse(today())) / dayMs)
+    : 0;
   const hint =
     state === "soonService"
-      ? m("daysLeft", {
-          n: Math.ceil((Date.parse(ends!) - Date.parse(today())) / dayMs),
-        })
+      ? remaining === 0
+        ? m("shopDueToday")
+        : m("daysLeft", { n: remaining })
       : state === "ended"
-        ? m(
-            balance(data, c.id, "live_duration")
-              ? "noCapacity"
-              : data.ledger.find(
-                    (row) => row.to === c.id && row.kind === "live_duration",
-                  )?.action === "expire"
-                ? "pastDue"
-                : "depleted",
-          )
+        ? m(elapsed ? "pastDue" : missingMinutes ? "depleted" : "noCapacity")
         : "";
   return (
-    <div key={state} className="mc-service-value">
+    <span key={state} className="mc-service-value">
       <Badge
         tone={
           state === "activeService"
@@ -98,8 +108,17 @@ export function ServiceBadge({ customer: c }: { customer: CustomerAccount }) {
         <span className="mg-status-dot" />
         {m(state)}
       </Badge>
-      {hint && <small className="mg-sub">{hint}</small>}
-    </div>
+      {hint && (
+        <small className="mg-sub">
+          {hint}
+          {date && (
+            <time dateTime={date} title={m("datesThrough", { date })}>
+              {date}
+            </time>
+          )}
+        </small>
+      )}
+    </span>
   );
 }
 function Activity({ n }: { n: number }) {
@@ -175,9 +194,11 @@ export function CustomersPage() {
     f = useFrame(),
     query = useSearchParams(),
     target = query.get("customer");
+  const marketName = useMarketName();
   const customers = visibleCustomers(data, id),
     { list, filters, rail, empty } = useCustomerFilters(customers);
   const [create, setCreate] = useState(false);
+  const [expandedRow, setExpandedRow] = useState("");
   const { notify } = useScenario();
   const anchor = useRef<{
     key: string;
@@ -256,13 +277,26 @@ export function CustomersPage() {
         control:
           tab === "shopAccess"
             ? ".mc-stores"
-            : document.activeElement?.closest(".mg-actions")
-              ? ".mg-actions button"
-              : ".mc-org",
+            : tab
+              ? ".mc-state-action"
+              : document.activeElement?.closest(".mg-actions")
+                ? ".mg-actions button"
+                : ".mc-org",
       };
     f.go("customers", { customer: c.id, tab });
   };
   const internal = person?.org === platform;
+  const columns = [
+    "customerOrg",
+    "service",
+    "liveActivity",
+    "market",
+    "owner",
+    "stores",
+    ...(internal ? ["partner"] : []),
+    "operators",
+    "operation",
+  ];
   return (
     <ManagementPage
       page="customerList"
@@ -275,8 +309,8 @@ export function CustomersPage() {
         )
       }
     >
+      {customers.length > 0 && rail}
       <Panel>
-        {rail}
         {filters}
         {!customers.length ? (
           <div className="mg-empty">{m("noScope")}</div>
@@ -286,21 +320,19 @@ export function CustomersPage() {
           <div className="mc-customers">
             <DataTable
               label={m("customerList")}
-              cols={[
-                "customerOrg",
-                "service",
-                "liveActivity",
-                "market",
-                "owner",
-                "stores",
-                ...(internal ? ["partner"] : []),
-                "operators",
-                "operation",
-              ].map((k) => m(k))}
+              cols={columns.map((k) => m(k))}
+              columnKeys={columns}
               rows={list.map((c) => {
                 const owner = c.members.find((x) => x.owner),
                   shops = c.shops.filter((x) => !x.detached),
                   warn = shops.filter((x) => shopStatus(x) !== "active").length;
+                const status = service(data, c);
+                const nextTab =
+                  status === "pending"
+                    ? "members"
+                    : ["soonService", "ended", "unopened"].includes(status)
+                      ? "quotas"
+                      : undefined;
                 return {
                   id: c.id,
                   open: () => open(c),
@@ -316,28 +348,48 @@ export function CustomersPage() {
                       </Mark>
                       <span>
                         <strong>{c.name}</strong>
-                        <small>
-                          {c.id}
-                          {" · "}
-                          {m(
-                            c.origin === "self" ? "originSelf" : "originAdmin",
-                          )}
-                          {c.industry &&
-                            " · " +
-                              (t.has("industries." + c.industry)
+                        <small className="mc-org-meta">
+                          <span>{c.id}</span>
+                          <span>
+                            {m(
+                              c.origin === "self"
+                                ? "originSelf"
+                                : "originAdmin",
+                            )}
+                          </span>
+                          {c.industry && (
+                            <span>
+                              {t.has("industries." + c.industry)
                                 ? t("industries." + c.industry)
-                                : c.industry)}
+                                : c.industry}
+                            </span>
+                          )}
                         </small>
                       </span>
                     </button>,
-                    <ServiceBadge key="service" customer={c} />,
+                    nextTab ? (
+                      <button
+                        key="service"
+                        type="button"
+                        className="mc-state-action"
+                        onClick={() => open(c, nextTab)}
+                        title={m(
+                          nextTab === "members" ? (c.invite ? "viewPending" : "members") : "openBalance",
+                        )}
+                      >
+                        <ServiceBadge customer={c} />
+                        <ChevronRight size={12} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <ServiceBadge key="service" customer={c} />
+                    ),
                     <Activity key="activity" n={c.live} />,
-                    c.country,
+                    <span key="market" title={c.country}>{marketName(c.country)}</span>,
                     owner?.name ?? (
                       <span>
                         {m("pending")}
                         <small className="mg-sub">
-                          {mask(c.invite?.email ?? "")}
+                          {mask(c.invite?.email ?? c.revokedOwnerEmail ?? "")}
                         </small>
                       </span>
                     ),
@@ -367,6 +419,17 @@ export function CustomersPage() {
                         {m("details")}
                       </button>
                       <Enter c={c} short />
+                      <button
+                        type="button"
+                        className="mc-row-disclosure"
+                        aria-expanded={expandedRow === c.id}
+                        onClick={() =>
+                          setExpandedRow(expandedRow === c.id ? "" : c.id)
+                        }
+                      >
+                        {m("marketAndTeam")}
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </button>
                     </div>,
                   ],
                 };
@@ -409,7 +472,7 @@ function CreateCustomer({ close }: { close: () => void }) {
             type="button"
             onClick={() => {
               close();
-              f.go("customers", { customer: created.id });
+              f.go("customers", { customer: created.id, tab: "capability" });
             }}
           >
             {m("configureNow")}
@@ -511,6 +574,17 @@ function Details({ c }: { c: CustomerAccount }) {
     <ManagementPage
       page="customerList"
       title={c.name}
+      parentLink={{ label: m("returnList"), open: () => f.go("customers") }}
+      icon={
+        <Mark index={Number(c.id.slice(2)) - 1}>{Array.from(c.name)[0]}</Mark>
+      }
+      metadata={
+        <>
+          <span className="mc-customer-id">{c.id}</span>
+          <ServiceBadge customer={c} />
+          <Activity n={c.live} />
+        </>
+      }
       action={
         <div className="mg-actions">
           <Enter c={c} />
@@ -532,54 +606,67 @@ function Details({ c }: { c: CustomerAccount }) {
         </div>
       }
     >
-      <div className="mc-detail-bar">
+      <div className="mc-customer-summary">
         <button
-          className="mg-link"
-          aria-label={m("returnList")}
-          onClick={() => f.go("customers")}
+          type="button"
+          aria-label={m("openBalance")}
+          onClick={() => change("quotas")}
         >
-          <ArrowLeft size={15} />
-          {m("customerList")}
+          <Clock3 aria-hidden="true" />
+          <span>
+            <small>
+              {m(person?.org === platform ? "live_duration" : "scopedMinutes")}
+            </small>
+            <strong>
+              {m("minutes", {
+                n: balance(
+                  data,
+                  c.id,
+                  "live_duration",
+                  person?.org === platform ? undefined : person?.org,
+                ),
+              })}
+            </strong>
+          </span>
+          <ChevronRight size={15} />
         </button>
-        <span>{c.id}</span>
-        <ServiceBadge customer={c} />
-        <Activity n={c.live} />
-        <div className="mc-shortcuts">
-          {!c.activated && !c.disabled && (
-            <button type="button" onClick={() => change("members")}>
-              <Mail size={15} />
-              {m("viewPending")}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={m("openBalance")}
-            title={m("openBalance")}
-            onClick={() => change("quotas")}
-          >
-            <Clock3 size={15} />
-            {m("minutes", {
-              n: balance(
-                data,
-                c.id,
-                "live_duration",
-                person?.org === platform ? undefined : person?.org,
-              ),
-            })}
-            <ChevronRight size={13} />
-          </button>
+        <button type="button" onClick={() => change("shopAccess")}>
+          <Store aria-hidden="true" />
+          <span>
+            <small>{m("shopAccess")}</small>
+            <strong>
+              {m("storeCount", {
+                n: c.shops.filter((shop) => !shop.detached).length,
+              })}
+            </strong>
+          </span>
           {warnings > 0 && (
-            <button
-              type="button"
-              className="mc-attention"
-              onClick={() => change("shopAccess")}
-            >
-              <Store size={15} />
+            <em>
+              <TriangleAlert size={13} />
               {m("shopIssues", { n: warnings })}
-              <ChevronRight size={13} />
-            </button>
+            </em>
           )}
-        </div>
+          <ChevronRight size={15} />
+        </button>
+        <button type="button" onClick={() => change("members")}>
+          {c.activated ? (
+            <UsersRound aria-hidden="true" />
+          ) : (
+            <Mail aria-hidden="true" />
+          )}
+          <span>
+            <small>{m("owner")}</small>
+            <strong>
+              {c.members.find((member) => member.owner)?.name || m("pending")}
+            </strong>
+          </span>
+          <em>
+            {!c.activated && !c.disabled
+              ? m(c.invite ? "viewPending" : "members")
+              : m("memberCount", { n: c.members.length })}
+          </em>
+          <ChevronRight size={15} />
+        </button>
       </div>
       <Panel>
         <Tabs items={customerTabs} value={tab} change={change} />

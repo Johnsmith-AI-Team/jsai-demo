@@ -69,7 +69,7 @@ export function AuditPage() {
         </div>
         <div className="mg-tools mc-tools">
           <SearchField value={q} onChange={setQ} label={m("searchLog")} />
-          <Filter value={actor} set={setActor} label={m("actor")}>
+          <Filter searchable value={actor} set={setActor} label={m("actor")}>
             {options([...new Set(pool.map((e) => e.actor))], (key) =>
               key === "system"
                 ? m("systemActor")

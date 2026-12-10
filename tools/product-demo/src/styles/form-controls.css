@@ -2,22 +2,20 @@
    Branded fields and composite search controls can still own their own frame. */
 
 @layer base {
-  :where(
-    input:not([type]),
-    input:is(
-      [type="text"],
-      [type="email"],
-      [type="password"],
-      [type="search"],
-      [type="url"],
-      [type="tel"],
-      [type="number"],
-      [type="date"],
-      [type="time"],
-      [type="datetime-local"]
-    ),
-    textarea
-  ) {
+  input:where(
+    :not([type]),
+    [type="text"],
+    [type="email"],
+    [type="password"],
+    [type="search"],
+    [type="url"],
+    [type="tel"],
+    [type="number"],
+    [type="date"],
+    [type="time"],
+    [type="datetime-local"]
+  ),
+  textarea {
     min-width: 0;
     max-width: 100%;
     min-height: 36px;
@@ -67,6 +65,12 @@
 
 .demo-choice:enabled {
   cursor: pointer;
+}
+
+@media (hover: hover) {
+  .design-sample .demo-choice:enabled:hover {
+    border-color: color-mix(in srgb, var(--primary) 48%, var(--input));
+  }
 }
 
 .design-sample .demo-choice:is(:focus-visible, [aria-expanded="true"]),
@@ -193,10 +197,9 @@
   border-radius: 0;
 }
 
-.v-search:focus-within,
-.space-search:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+.design-sample .v-search input:focus-visible,
+.design-sample .demo-choice-search input:focus-visible {
+  outline: 0;
 }
 
 @media (pointer: coarse) {

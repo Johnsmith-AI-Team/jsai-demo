@@ -1,6 +1,14 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
-import { ArrowRight, Headphones, ListChecks } from "lucide-react";
+import {
+  ArrowRight,
+  Headphones,
+  ListChecks,
+  Inbox,
+  Clock3,
+  TriangleAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "@ai-live/i18n/react";
 import { Button } from "@ai-live/ui";
@@ -288,7 +296,11 @@ function ReviewDetail({
             {history.length > 1 && (
               <label>
                 {t("otherAttempts")}
-                <DemoSelect searchable value={x.id} onChange={(e) => select(e.target.value)}>
+                <DemoSelect
+                  searchable
+                  value={x.id}
+                  onChange={(e) => select(e.target.value)}
+                >
                   {history.map((h) => (
                     <option key={h.id} value={h.id}>
                       {h.name} · {h.id}
@@ -297,6 +309,21 @@ function ReviewDetail({
                 </DemoSelect>
               </label>
             )}
+            <section
+              className="vm-review-source vm-stack"
+              id="voice-original"
+              tabIndex={-1}
+            >
+              <h2>
+                <Headphones size={17} />
+                {t("sourceAudio")}
+              </h2>
+              <Source key={x.id} clip={x.clip} />
+            </section>
+            <h2 className="vm-detail-title">
+              <ShieldCheck size={17} />
+              {t("info")}
+            </h2>
             <dl className="mg-facts">
               {Object.entries({
                 id: x.id,
@@ -332,10 +359,6 @@ function ReviewDetail({
                 </div>
               ))}
             </dl>
-            <h2 tabIndex={-1} id="voice-original">
-              {t("sourceAudio")}
-            </h2>
-            <Source key={x.id} clip={x.clip} />
             {x.status === "ready" && (
               <>
                 <div className="vm-between">
@@ -372,7 +395,7 @@ function ReviewDetail({
   );
 }
 export function AdminReviews() {
-  const { data, id, time, day, name } = useManagement(),
+  const { data, id, person, time, day, name } = useManagement(),
     dict = useDictionary(),
     t = useTranslations("voice"),
     { q, update } = useVoiceRoute(),
@@ -404,7 +427,7 @@ export function AdminReviews() {
     };
   const agency = (org: string) =>
     data.agencies.find((a) => a.ids.includes(org));
-  const rows = (tab === "todo" ? todo : all).filter((x) => {
+  const matching = (tab === "todo" ? todo : all).filter((x) => {
     const date = day(new Date(x.at).toISOString());
     return (
       [x.id, x.name, x.org, name(x.org)]
@@ -413,12 +436,22 @@ export function AdminReviews() {
         .includes(filters.search?.trim().toLowerCase() ?? "") &&
       (!filters.agent || agency(x.org)?.id === filters.agent) &&
       (!filters.lang || x.lang === filters.lang) &&
-      (!filters.status || x.status === filters.status) &&
       (!filters.gender || x.gender === filters.gender) &&
       (!start || date >= start) &&
       (!end || date <= end)
     );
   });
+  const rows = matching.filter(
+    (x) => !filters.status || filters.status === x.status,
+  );
+  const eligible = rows.filter(
+    (x) =>
+      canReview(data, id, x.org) &&
+      (x.status !== "pending" ||
+        !selfReview(data, id, x) ||
+        person?.role === "super"),
+  );
+  const first = eligible[0];
   return (
     <ManagementPage
       page="voice-review"
@@ -497,7 +530,9 @@ export function AdminReviews() {
             back={back}
             next={open}
             pending={
-              tab === "todo" && canReview(data, id, r.org) ? rows : undefined
+              tab === "todo" && canReview(data, id, r.org)
+                ? eligible
+                : undefined
             }
           />
         ) : (
@@ -531,6 +566,44 @@ export function AdminReviews() {
               ]}
             />
           </div>
+          {tab === "todo" && (
+            <div
+              className="vm-view-strip vm-queue-strip"
+              role="group"
+              aria-label={t("status")}
+            >
+              {[
+                { value: "", label: "allTasks", icon: Inbox },
+                { value: "exception", label: "exception", icon: TriangleAlert },
+                { value: "pending", label: "pending", icon: Clock3 },
+              ].map(({ value, label, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={(filters.status || "") === value}
+                  onClick={() => put("status", value)}
+                >
+                  <Icon size={15} />
+                  {t(label)}
+                  <span>
+                    {value
+                      ? matching.filter((x) => x.status === value).length
+                      : matching.length}
+                  </span>
+                </button>
+              ))}
+              {first && (
+                <button
+                  type="button"
+                  className="vm-open-first"
+                  onClick={() => open(first.id)}
+                >
+                  {t("startReview")}
+                  <ArrowRight size={15} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="mg-tools mc-tools vm-tools">
             <SearchField
               value={filters.search ?? ""}
@@ -538,52 +611,56 @@ export function AdminReviews() {
               label={t("adminSearch")}
             />
             <MoreFilters
+              desktop
               count={
                 [
                   filters.agent,
                   filters.lang,
                   filters.gender,
-                  filters.status,
+                  tab === "all" && filters.status,
                   start,
                   end,
                 ].filter(Boolean).length
               }
             >
-              {(["agent", "lang", "gender", "status"] as const).map((k) => (
-                <Filter
-                  key={k}
-                  label={t(k)}
-                  value={filters[k] ?? ""}
-                  set={(v) => put(k, v)}
-                >
-                  {k === "lang"
-                    ? dict.options("languages")
-                    : k === "agent"
-                      ? options(
-                          data.agencies
-                            .filter((a) =>
-                              all.some((x) => a.ids.includes(x.org)),
-                            )
-                            .map((a) => a.id),
-                          name,
-                        )
-                      : options(
-                          k === "gender"
-                            ? ["female", "male"]
-                            : tab === "todo"
-                              ? ["pending", "exception"]
-                              : statuses,
-                          (x) => t(x),
-                        )}
-                </Filter>
-              ))}
+              {(["agent", "lang", "gender", "status"] as const)
+                .filter((k) => k !== "status" || tab === "all")
+                .map((k) => (
+                  <Filter
+                    key={k}
+                    searchable={k === "agent" || k === "lang" || undefined}
+                    label={t(k)}
+                    value={filters[k] ?? ""}
+                    set={(v) => put(k, v)}
+                  >
+                    {k === "lang"
+                      ? dict.options("languages")
+                      : k === "agent"
+                        ? options(
+                            data.agencies
+                              .filter((a) =>
+                                all.some((x) => a.ids.includes(x.org)),
+                              )
+                              .map((a) => a.id),
+                            name,
+                          )
+                        : options(
+                            k === "gender"
+                              ? ["female", "male"]
+                              : tab === "todo"
+                                ? ["pending", "exception"]
+                                : statuses,
+                            (x) => t(x),
+                          )}
+                  </Filter>
+                ))}
               <DateFilters {...{ start, setStart, end, setEnd }} />
             </MoreFilters>
             {(start || end || Object.values(filters).some(Boolean)) && (
               <FilterSummary count={rows.length} clear={reset} />
             )}
           </div>
-          <div className="v-admin vm-table">
+          <div className="v-admin vm-table vm-queue-table">
             <DataTable
               key={tab}
               label={t("voice-review")}
@@ -628,7 +705,9 @@ export function AdminReviews() {
                       <PreviewSummary v={x} codes={Object.keys(x.previews)} />
                     ) : (
                       <small className="vm-ellipsis">
-                        {x.events.at(-1)?.reason}
+                        {x.status === "exception"
+                          ? t("timeout")
+                          : x.events.at(-1)?.reason}
                       </small>
                     )}
                   </div>,

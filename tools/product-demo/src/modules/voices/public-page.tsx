@@ -2,7 +2,14 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "@ai-live/i18n/react";
 import { Button } from "@ai-live/ui";
-import { Copy, Plus } from "lucide-react";
+import {
+  AudioLines,
+  CircleAlert,
+  Copy,
+  Layers,
+  Plus,
+  Upload,
+} from "lucide-react";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import {
   DataTable,
@@ -44,24 +51,63 @@ export function PublicVoices() {
   const put = (k: string, v: string) => set({ ...filters, [k]: v });
   const list = data.voices.public,
     testing = list.find((v) => v.id === test);
-  const rows = list
-    .filter(
-      (v) =>
-        [v.id, v.providerId, ...Object.values(v.name)].some((x) =>
-          x.toLowerCase().includes(filters.search?.trim().toLowerCase() ?? ""),
-        ) &&
-        (!filters.provider || v.provider === filters.provider) &&
-        (!filters.gender || v.gender === filters.gender) &&
-        (!filters.languages || v.languages.includes(filters.languages)) &&
-        (!filters.regions || v.region === filters.regions) &&
-        (!filters.styles || v.styles.includes(filters.styles)) &&
-        (!filters.readiness || filters.readiness === "public_" + v.status) &&
-        (!filters.publication || filters.publication === v.publish) &&
-        (!filters.scope || v.limited === (filters.scope === "limited")) &&
-        (!filters.preview ||
-          v.languages.every((k) => v.previews[k]?.state === "success") ===
-            (filters.preview === "complete")),
-    )
+  const candidates = list.filter(
+    (v) =>
+      [v.id, v.providerId, ...Object.values(v.name)].some((x) =>
+        x.toLowerCase().includes(filters.search?.trim().toLowerCase() ?? ""),
+      ) &&
+      (!filters.provider || v.provider === filters.provider) &&
+      (!filters.gender || v.gender === filters.gender) &&
+      (!filters.languages || v.languages.includes(filters.languages)) &&
+      (!filters.regions || v.region === filters.regions) &&
+      (!filters.styles || v.styles.includes(filters.styles)) &&
+      (!filters.scope || v.limited === (filters.scope === "limited")),
+  );
+  function matches(voice: PublicVoice, f: Record<string, string>) {
+    if (f.readiness && f.readiness !== "public_" + voice.status) return false;
+    if (f.publication && f.publication !== voice.publish) return false;
+    if (!f.preview) return true;
+    if (f.preview === "previewIssues")
+      return voice.languages.some((code) => !!voice.previews[code]?.error);
+    return (
+      voice.languages.every(
+        (code) => voice.previews[code]?.state === "success",
+      ) ===
+      (f.preview === "complete")
+    );
+  }
+  const shortcuts = [
+    {
+      label: "allVoices",
+      icon: Layers,
+      readiness: "",
+      publication: "",
+      preview: "",
+    },
+    {
+      label: "readyUnpublished",
+      icon: Upload,
+      readiness: "public_ready",
+      publication: "unpublished",
+      preview: "",
+    },
+    {
+      label: "previewIssues",
+      icon: AudioLines,
+      readiness: "",
+      publication: "",
+      preview: "previewIssues",
+    },
+    {
+      label: "public_failed",
+      icon: CircleAlert,
+      readiness: "public_failed",
+      publication: "",
+      preview: "",
+    },
+  ];
+  const rows = candidates
+    .filter((voice) => matches(voice, filters))
     .sort((a, b) => b.weight - a.weight || b.updated - a.updated);
   const choices: Record<string, string[]> = {
     provider: ["softsugar_minimax"],
@@ -74,7 +120,7 @@ export function PublicVoices() {
     ],
     publication: ["unpublished", "published", "offline"],
     scope: ["allCustomers", "limited"],
-    preview: ["complete", "incomplete"],
+    preview: ["complete", "incomplete", "previewIssues"],
   };
   function confirm(v: PublicVoice, action: PublicAction) {
     write("");
@@ -128,13 +174,40 @@ export function PublicVoices() {
       }
     >
       <Panel>
-        <div className="mg-tools mc-tools vm-tools">
+        <div className="vm-view-strip" role="group" aria-label={t("filter")}>
+          {shortcuts.map(
+            ({ label, icon: Icon, readiness, publication, preview }) => {
+              const criteria = { readiness, publication, preview };
+              const active = Object.entries(criteria).every(
+                ([key, val]) => (filters[key] ?? "") === val,
+              );
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => set({ ...filters, ...criteria })}
+                >
+                  <Icon size={15} />
+                  {t(label)}
+                  <span>
+                    {
+                      candidates.filter((voice) => matches(voice, criteria))
+                        .length
+                    }
+                  </span>
+                </button>
+              );
+            },
+          )}
+        </div>
+        <div className="mg-tools mc-tools vm-tools vm-public-filters">
           <SearchField
             label={t("publicSearch")}
             value={filters.search ?? ""}
             onChange={(v) => put("search", v)}
           />
-          {primary.map(renderFilter)}
+          <div className="vm-primary-filters">{primary.map(renderFilter)}</div>
           <MoreFilters
             desktop
             count={secondary.filter((k) => !!filters[k]).length}
@@ -203,7 +276,8 @@ export function PublicVoices() {
                     key="tags"
                     title={codes.join(" / ")}
                   >
-                    {t(v.gender)} · {dict.lang(v.lang)} · {v.region}
+                    {t(v.gender)} · {dict.lang(v.lang)} ·{" "}
+                    {dict.label("regions", v.region)}
                     <small>
                       {codes.slice(0, 2).join(" / ")}
                       {codes.length > 2 ? " +" + (codes.length - 2) : ""}
@@ -359,7 +433,9 @@ export function PublicVoices() {
             <div className="vm-stack">
               <b>
                 {t("impact", {
-                  n: data.anchors.public.filter(host=>host.voice===dialog.v.id).length,
+                  n: data.anchors.public.filter(
+                    (host) => host.voice === dialog.v.id,
+                  ).length,
                   total: dialog.v.live + dialog.v.planned,
                   live: dialog.v.live,
                   planned: dialog.v.planned,

@@ -109,35 +109,40 @@ function BanEditor({
         } else close();
       }}
     >
-      <div className="sf-grid">
-        <Select
-          label={t("platform")}
-          value={b.platform}
-          set={(platform) => update({ platform })}
-          items={customerChannels}
-          empty={t("choose")}
-          disabled={!!original}
-        />
-        <label>
-          {t("viewer")}
-          <input
-            required
+      <section className="sf-form-section sf-ban-identity">
+        <header>
+          <h3>{t("viewerIdentity")}</h3>
+        </header>
+        <div className="sf-grid">
+          <Select
+            label={t("platform")}
+            value={b.platform}
+            set={(platform) => update({ platform })}
+            items={customerChannels}
+            empty={t("choose")}
             disabled={!!original}
+          />
+          <label>
+            {t("viewer")}
+            <input
+              required
+              disabled={!!original}
+              maxLength={100}
+              value={b.viewer}
+              onChange={(e) => update({ viewer: e.target.value })}
+            />
+          </label>
+        </div>
+        <small>{t("viewerHint")}</small>
+        <label>
+          {t("nickname")}
+          <input
             maxLength={100}
-            value={b.viewer}
-            onChange={(e) => update({ viewer: e.target.value })}
+            value={b.nickname}
+            onChange={(e) => update({ nickname: e.target.value })}
           />
         </label>
-      </div>
-      <small>{t("viewerHint")}</small>
-      <label>
-        {t("nickname")}
-        <input
-          maxLength={100}
-          value={b.nickname}
-          onChange={(e) => update({ nickname: e.target.value })}
-        />
-      </label>
+      </section>
       <div className="sf-grid">
         <Select
           label={t("scopeBan")}
@@ -156,7 +161,8 @@ function BanEditor({
         />
         {b.scope !== "global" && (
           <Select
-            searchable label={t("organization")}
+            searchable
+            label={t("organization")}
             items={customers.map((c) => c.id)}
             name={(id) => customers.find((c) => c.id === id)!.name + " · " + id}
             value={b.org}
@@ -167,7 +173,8 @@ function BanEditor({
         )}
         {b.scope === "room" && (
           <Select
-            searchable label={t("roomId")}
+            searchable
+            label={t("roomId")}
             items={rooms.map((r) => r.id)}
             name={(id) =>
               id +
@@ -220,8 +227,8 @@ function BanEditor({
           </p>
         </section>
       )}
-      <p>
-        {t("newExpiry")} · <b>{expires ? local(expires) : t(b.duration)}</b>
+      <p className="sf-expiry">
+        {t("newExpiry")} <b>{expires ? local(expires) : t(b.duration)}</b>
       </p>
     </Dialog>
   );
@@ -275,7 +282,7 @@ function BanList({ ruleId }: { ruleId: string }) {
     name: (v: string) => string = t,
   ) => (
     <Select
-      searchable={["organization","trigger"].includes(key) || undefined}
+      searchable={["organization", "trigger"].includes(key) || undefined}
       label={t(key)}
       empty={t("all")}
       value={f[key] ?? ""}
@@ -342,6 +349,8 @@ function BanList({ ruleId }: { ruleId: string }) {
     <ManagementPage
       page="bans"
       title={t("bans")}
+      description={t("bansIntro")}
+      icon={<ShieldCheck />}
       action={
         <div className="sf-toolbar">
           {canBan && (
@@ -421,7 +430,7 @@ function BanList({ ruleId }: { ruleId: string }) {
         </div>
       }
     >
-      <p className="sf-notice">
+      <p className="sf-notice sf-ban-notice">
         <ShieldCheck size={19} />
         {t("banNotice")}
       </p>
@@ -438,10 +447,20 @@ function BanList({ ruleId }: { ruleId: string }) {
               }}
             >
               {t(k)}
+              <span className="sf-tab-count" aria-hidden="true">
+                {k === "all"
+                  ? visible.length
+                  : visible.filter((b) => banStatus(data.safety, b, now) === k)
+                      .length}
+              </span>
             </button>
           ))}
         </MotionRail>
         <FilterBar
+          remove={(key) => {
+            set({ ...f, [key]: "" });
+            select([]);
+          }}
           search={
             <SearchField
               value={query}
@@ -455,15 +474,17 @@ function BanList({ ruleId }: { ruleId: string }) {
           hasQuery={!!query}
           active={Object.entries(f)
             .filter(([, v]) => v)
-            .map(([k, v]) =>
-              k === "organization"
-                ? customerName(v)
-                : k === "trigger"
-                  ? ruleName(v)
-                  : k === "platform"
-                    ? v
-                    : t(v),
-            )}
+            .map(([k, v]) => ({
+              key: k,
+              label:
+                k === "organization"
+                  ? customerName(v)
+                  : k === "trigger"
+                    ? ruleName(v)
+                    : k === "platform"
+                      ? v
+                      : t(v),
+            }))}
           reset={() => {
             set({});
             search("");
@@ -524,7 +545,12 @@ function BanList({ ruleId }: { ruleId: string }) {
                 </small>
               </div>,
               <div key="state" className="sf-cell">
-                <b>{t(banStatus(data.safety, b, now))}</b>
+                <b
+                  className="sf-ban-state"
+                  data-state={banStatus(data.safety, b, now)}
+                >
+                  {t(banStatus(data.safety, b, now))}
+                </b>
                 <small>{statusText(b)}</small>
               </div>,
               <div key="source" className="sf-cell">
@@ -608,7 +634,7 @@ function BanList({ ruleId }: { ruleId: string }) {
         </Dialog>
       )}
       {details && (
-        <Dialog wide title={t("details")} close={close}>
+        <Dialog drawer title={t("details")} close={close}>
           <strong>
             {details.platform} · {details.viewer} {details.nickname}
           </strong>

@@ -94,7 +94,7 @@ function Staff() {
               (k) => m(k === "expired" ? "expiredStaff" : k),
             )}
           </Filter>
-          <Filter label={m("position")} value={role} set={setRole}>
+          <Filter searchable label={m("position")} value={role} set={setRole}>
             {roles.map((r) => (
               <option value={r.id} key={r.id}>
                 {roleName(r)}
@@ -319,7 +319,8 @@ function StaffDialog({
           <label>
             {m("position")}
             <DemoSelect
-              searchable required
+              searchable
+              required
               disabled={!!x && lastAdmin(data, x)}
               value={draft.role}
               onChange={(e) => patch({ role: e.target.value })}

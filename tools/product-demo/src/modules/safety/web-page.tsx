@@ -1,7 +1,15 @@
 "use client";
 import { useRef, useState } from "react";
 import { Button } from "@ai-live/ui";
-import { BookOpenCheck, FlaskConical, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpenCheck,
+  CheckCheck,
+  FlaskConical,
+  ListPlus,
+  Plus,
+  ShieldMinus,
+} from "lucide-react";
 import { useFrame } from "../../shared/components/frame-context";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { PageState } from "../../shared/components/ui";
@@ -27,14 +35,23 @@ function WorkspaceWords({ w }: { w: Workspace }) {
     { viewState } = useScenario(),
     user = workspace(data, w);
   const [kind, tab] = useState<OrgWord["kind"]>("banned"),
-    [term, setTerm] = useState(""),
-    [detail, setDetail] = useState(""),
-    [q, search] = useState(""),
+    [drafts, setDrafts] = useState({
+      banned: { term: "", detail: "", q: "" },
+      allowed: { term: "", detail: "", q: "" },
+    }),
     [modal, open] = useState<"edit" | "paste" | "test" | null>(null),
     [original, setOriginal] = useState<OrgWord>(),
     [editing, edit] = useState<OrgWord>(),
     [lines, paste] = useState(""),
     [error, fail] = useState("");
+  const { term, detail, q } = drafts[kind];
+  const changeDraft = (patch: Partial<typeof drafts.banned>) =>
+    setDrafts((previous) => ({
+      ...previous,
+      [kind]: { ...previous[kind], ...patch },
+    }));
+  const search = (q: string) => changeDraft({ q });
+  const termField = useRef<HTMLInputElement>(null);
   const composing = useRef(false),
     busy = useRef(false);
   if (!user) return <PageState state="forbidden" layout="table" />;
@@ -77,14 +94,23 @@ function WorkspaceWords({ w }: { w: Workspace }) {
         return;
       }
       if (operation === "add") {
-        setTerm("");
-        setDetail("");
+        changeDraft({ term: "", detail: "", q: "" });
+        termField.current?.focus();
       }
       close();
     } finally {
       busy.current = false;
     }
   };
+  const issue =
+    term.trim() && orgError(data.safety.orgWords, entry(term, detail));
+  const inlineError =
+    issue === "inAllowed" ||
+    issue === "inBanned" ||
+    issue === "duplicate" ||
+    issue === "badReplacement"
+      ? t(issue)
+      : "";
   const extraLabel = t(kind === "banned" ? "replacement" : "detail");
   const batch = (modal === "paste" ? lines : "")
     .split(/\r?\n/)
@@ -111,16 +137,19 @@ function WorkspaceWords({ w }: { w: Workspace }) {
   return (
     <div className="sf-web">
       <header>
-        <div>
-          <small>{user.customer.name}</small>
-          <h1>{t("word-rules")}</h1>
+        <div className="sf-page-title">
+          <BookOpenCheck />
+          <div>
+            <small>{user.customer.name}</small>
+            <h1>{t("word-rules")}</h1>
+          </div>
         </div>
-        <Button variant="outline" onClick={() => open("test")}>
+        <Button onClick={() => open("test")}>
           <FlaskConical size={16} />
           {t("selfTest")}
         </Button>
       </header>
-      <p className="sf-notice">
+      <p className="sf-notice sf-workspace-notice">
         <BookOpenCheck size={18} />
         {t("workspaceHint")}
       </p>
@@ -132,122 +161,166 @@ function WorkspaceWords({ w }: { w: Workspace }) {
               aria-pressed={k === kind}
               onClick={() => {
                 tab(k);
-                setTerm("");
-                setDetail("");
-                search("");
                 fail("");
               }}
             >
-              {t(k)}
+              {k === "banned" ? (
+                <ShieldMinus size={15} />
+              ) : (
+                <CheckCheck size={15} />
+              )}
+              {t(k)}{" "}
+              <span aria-hidden="true" className="sf-tab-count">
+                {
+                  data.safety.orgWords.filter(
+                    (r) => r.org === w.org && r.kind === k,
+                  ).length
+                }
+              </span>
             </button>
           ))}
         </MotionRail>
-        <div className="sf-compose">
-          <div className="sf-heading">
-            <p>{t(kind === "banned" ? "bannedHint" : "allowedHint")}</p>
-            <span className="sf-quota" data-full={pool.length >= 500}>
-              {t("quotaUsed", { n: pool.length })}
-            </span>
-          </div>
-          <form
-            className="sf-inline"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!composing.current) void submit("add", [entry(term, detail)]);
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                (composing.current ||
-                  e.nativeEvent.isComposing ||
-                  e.nativeEvent.keyCode === 229)
-              )
+        <div className="sf-workbench">
+          <div className="sf-compose">
+            <h2>{t("newTerm")}</h2>
+            <div className="sf-heading">
+              <p>{t(kind === "banned" ? "bannedHint" : "allowedHint")}</p>
+            </div>
+            <form
+              className="sf-inline"
+              onSubmit={(e) => {
                 e.preventDefault();
-            }}
-          >
-            <label className="sf-field">
-              {t("text")}
-              <input
-                required
-                maxLength={100}
-                value={term}
-                onChange={(e) => {
-                  setTerm(e.target.value);
-                  fail("");
-                }}
-              />
-            </label>
-            <label className="sf-field">
-              {extraLabel}
-              <input
-                maxLength={kind === "banned" ? 100 : 120}
-                value={detail}
-                onChange={(e) => setDetail(e.target.value)}
-              />
-            </label>
-            <Button type="submit" disabled={!term.trim() || pool.length >= 500}>
-              <Plus size={15} />
-              {t("add")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                paste("");
-                fail("");
-                open("paste");
+                if (!composing.current && !inlineError)
+                  void submit("add", [entry(term, detail)]);
+              }}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  (composing.current ||
+                    e.nativeEvent.isComposing ||
+                    e.nativeEvent.keyCode === 229)
+                )
+                  e.preventDefault();
               }}
             >
-              {t("paste")}
-            </Button>
-          </form>
-          {error && !modal && (
-            <p className="mg-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-        <div className="sf-filters">
-          <SearchField label={t("search")} value={q} onChange={search} />
-        </div>
-        <div className="sf-vocab">
-          {filtered.map((r) => (
-            <div key={r.id}>
-              <div className="sf-cell">
-                <b>{r.text}</b>
-                <small>{r.detail || "—"}</small>
-              </div>
-              <div className="sf-links">
-                <LinkButton
-                  onClick={() => {
-                    setOriginal(r);
-                    edit({ ...r });
+              <label className="sf-field">
+                {t("text")}
+                <input
+                  required
+                  ref={termField}
+                  aria-invalid={!!inlineError && issue !== "badReplacement"}
+                  aria-describedby={inlineError ? "sf-entry-error" : undefined}
+                  placeholder={t(
+                    kind === "banned" ? "blockedExample" : "allowedExample",
+                  )}
+                  maxLength={100}
+                  value={term}
+                  onChange={(e) => {
+                    changeDraft({ term: e.target.value });
                     fail("");
-                    open("edit");
+                  }}
+                />
+              </label>
+              <label className="sf-field">
+                {extraLabel}
+                <input
+                  maxLength={kind === "banned" ? 100 : 120}
+                  placeholder={t("optional")}
+                  value={detail}
+                  aria-invalid={issue === "badReplacement"}
+                  aria-describedby={
+                    issue === "badReplacement" ? "sf-entry-error" : undefined
+                  }
+                  onChange={(e) => changeDraft({ detail: e.target.value })}
+                />
+              </label>
+              <div className="sf-add-actions">
+                <Button
+                  type="submit"
+                  disabled={!term.trim() || !!inlineError || pool.length >= 500}
+                >
+                  <Plus size={15} />
+                  {t("add")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    paste("");
+                    fail("");
+                    open("paste");
                   }}
                 >
-                  {t("edit")}
-                </LinkButton>
-                <LinkButton onClick={() => void submit("delete", [r])}>
-                  {t("delete")}
-                </LinkButton>
+                  <ListPlus size={15} />
+                  {t("paste")}
+                </Button>
               </div>
+            </form>
+            {(inlineError || error) && !modal && (
+              <p className="mg-error" role="alert" id="sf-entry-error">
+                {inlineError || error}
+              </p>
+            )}
+          </div>
+          <div className="sf-collection">
+            <div className="sf-heading">
+              <h2>{t("savedTerms")}</h2>
+              <span className="sf-quota" data-full={pool.length >= 500}>
+                {t("quotaUsed", { n: pool.length })}
+              </span>
             </div>
-          ))}
-          {!filtered.length && (
-            <div className="sf-empty">
-              <p>{t("empty")}</p>
-              {q && (
-                <LinkButton onClick={() => search("")}>{t("reset")}</LinkButton>
+            <div className="sf-filters">
+              <SearchField label={t("search")} value={q} onChange={search} />
+            </div>
+            <div className="sf-vocab">
+              {filtered.map((r) => (
+                <div key={r.id}>
+                  <div className="sf-cell">
+                    <b>{r.text}</b>
+                    {r.detail && (
+                      <small>
+                        {kind === "banned" && (
+                          <ArrowRight size={13} aria-label={extraLabel} />
+                        )}{" "}
+                        {r.detail}
+                      </small>
+                    )}
+                  </div>
+                  <div className="sf-links">
+                    <LinkButton
+                      onClick={() => {
+                        setOriginal(r);
+                        edit({ ...r });
+                        fail("");
+                        open("edit");
+                      }}
+                    >
+                      {t("edit")}
+                    </LinkButton>
+                    <LinkButton onClick={() => void submit("delete", [r])}>
+                      {t("delete")}
+                    </LinkButton>
+                  </div>
+                </div>
+              ))}
+              {!filtered.length && (
+                <div className="sf-empty">
+                  <p>{t("empty")}</p>
+                  {q && (
+                    <LinkButton onClick={() => search("")}>
+                      {t("reset")}
+                    </LinkButton>
+                  )}
+                </div>
               )}
             </div>
-          )}
+          </div>
         </div>
       </section>
       {modal === "test" && (

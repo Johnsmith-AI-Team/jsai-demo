@@ -122,7 +122,8 @@ export function IdentityLogin() {
           <label>
             {m("quickIdentity")}
             <DemoSelect
-              searchable value={who}
+              searchable
+              value={who}
               onChange={(e) => {
                 const p = data.people.find((p) => p.id === e.target.value);
                 setWho(e.target.value);

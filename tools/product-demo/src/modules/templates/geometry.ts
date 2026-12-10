@@ -103,7 +103,8 @@ export function resize(
     height = vertical
       ? Math.max(4, l.height + (north ? -1 : 1) * (dy + sy.delta))
       : l.height;
-  if (l.type !== "text" && !(freeImage && l.type === "image")) {
+  const proportional = l.type !== "text" && !(freeImage && l.type === "image");
+  if (proportional) {
     const ratio = l.isAnchorSlot ? 9 / 16 : l.width / l.height;
     if (
       !horizontal ||
@@ -113,8 +114,16 @@ export function resize(
     else height = width / ratio;
   }
   return keepOnStage({
-    left: west ? l.left + l.width - width : l.left,
-    top: north ? l.top + l.height - height : l.top,
+    left: west
+      ? l.left + l.width - width
+      : !horizontal && proportional
+        ? l.left + (l.width - width) / 2
+        : l.left,
+    top: north
+      ? l.top + l.height - height
+      : !vertical && proportional
+        ? l.top + (l.height - height) / 2
+        : l.top,
     width,
     height,
   });

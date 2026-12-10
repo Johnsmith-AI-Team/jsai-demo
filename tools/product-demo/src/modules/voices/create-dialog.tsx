@@ -125,73 +125,80 @@ export function CreateDialog({
             {t("remaining", { n: left })}
           </span>
         </div>
-        <label>
-          {t("name")} *
-          <input
-            data-initial-focus
-            placeholder={t("namePlaceholder")}
-            required
-            maxLength={40}
-            value={d.name}
-            aria-invalid={clash}
-            onChange={(e) => update({ name: e.target.value })}
-          />
-          {clash && (
-            <small role="alert" className="vm-red">
-              {t("duplicate")}
-            </small>
-          )}
-        </label>
-        <div className="vm-grid">
-          <fieldset>
-            <legend>{t("gender")} *</legend>
-            <div className="vm-line">
-              {(["female", "male"] as const).map((k) => (
-                <label key={k}>
-                  <input
-                    required
-                    type="radio"
-                    name="gender"
-                    checked={d.gender === k}
-                    onChange={() => update({ gender: k })}
-                  />
-                  {t(k)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+        <section className="vm-form-section vm-stack">
+          <h3>{t("info")}</h3>
           <label>
-            {t("lang")} *
-            <DemoSelect
-              searchable required
-              value={d.lang}
-              onChange={(e) => update({ lang: e.target.value })}
-            >
-              {dict.options("languages", d.lang)}
-            </DemoSelect>
-            {!languageReady && (
-              <small className="vm-red" role="alert">
-                {t(languages.length ? "pickNewLang" : "noLanguages")}
+            {t("name")} *
+            <input
+              data-initial-focus
+              placeholder={t("namePlaceholder")}
+              required
+              maxLength={40}
+              value={d.name}
+              aria-invalid={clash}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+            {clash && (
+              <small role="alert" className="vm-red">
+                {t("duplicate")}
               </small>
             )}
           </label>
-        </div>
-        <label>
-          {t("description")} · {d.description.length}/100
-          <input
-            maxLength={100}
-            value={d.description}
-            onChange={(e) => update({ description: e.target.value })}
+          <div className="vm-grid">
+            <fieldset>
+              <legend>{t("gender")} *</legend>
+              <div className="vm-line">
+                {(["female", "male"] as const).map((k) => (
+                  <label key={k}>
+                    <input
+                      required
+                      type="radio"
+                      name="gender"
+                      checked={d.gender === k}
+                      onChange={() => update({ gender: k })}
+                    />
+                    {t(k)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label>
+              {t("lang")} *
+              <DemoSelect
+                searchable
+                required
+                value={d.lang}
+                onChange={(e) => update({ lang: e.target.value })}
+              >
+                {dict.options("languages", d.lang)}
+              </DemoSelect>
+              {!languageReady && (
+                <small className="vm-red" role="alert">
+                  {t(languages.length ? "pickNewLang" : "noLanguages")}
+                </small>
+              )}
+            </label>
+          </div>
+          <label>
+            {t("description")} · {d.description.length}/100
+            <input
+              maxLength={100}
+              value={d.description}
+              onChange={(e) => update({ description: e.target.value })}
+            />
+          </label>
+        </section>
+        <section className="vm-form-section vm-stack">
+          <h3>{t("sourceAudio")} *</h3>
+          <UploadClip
+            lang={d.lang}
+            clip={d.clip}
+            change={(clip, loading) => {
+              update({ clip, authorized: false });
+              wait(!!loading);
+            }}
           />
-        </label>
-        <UploadClip
-          lang={d.lang}
-          clip={d.clip}
-          change={(clip, loading) => {
-            update({ clip, authorized: false });
-            wait(!!loading);
-          }}
-        />
+        </section>
         <label className="vm-check">
           <input
             type="checkbox"

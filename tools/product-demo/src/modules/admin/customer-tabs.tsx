@@ -3,6 +3,7 @@ import { DemoSelect } from "../../shared/components/demo-select";
 import {customerChannels} from "../../shared/data/fixtures";
 import { LimitPanel } from "../anchors/limits";
 import { useLocaleState } from "./locale-state";
+import { Building2, Network } from "lucide-react";
 import { useState } from "react";
 import { Button, Input } from "@ai-live/ui";
 import { useFrame } from "../../shared/components/frame-context";
@@ -156,12 +157,14 @@ export function CustomerTab({
               )}
             </div>
           )}
+          {!c.invite && c.revokedOwnerEmail && <p>{mask(c.revokedOwnerEmail)} · {m("revoked")}</p>}
           {person?.role === "super" && !c.disabled && (
             <div className="mg-actions">
+              {c.invite && !inviteExpired(c.invite) && <Button variant="outline" onClick={() => setAction("revokeOwnerInvite")}>{m("revokeOwnerInvite")}</Button>}
               {(c.activated
                 ? ["handover"]
                 : [
-                    ...(c.invite && inviteExpired(c.invite)
+                    ...((c.invite && inviteExpired(c.invite)) || c.revokedOwnerEmail
                       ? ["resendOwner"]
                       : []),
                     "replaceOwner",
@@ -232,165 +235,183 @@ export function CustomerTab({
       : 0;
   const patch = (v: Partial<typeof settings>) =>
     change(profile, groups, { ...settings, ...v });
-  return (<>
-    <form
-      className="mc-pad mc-form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!editable || !dirty || saving || stale) return;
-        if (tab === "capability" && !reason.trim())
-          return fail(m("reasonRequired"));
-        setSaving(true);
-        const err = await run(
-          tab === "profile"
-            ? {
-                type: "profile",
-                id: c.id,
-                profile,
-                groups,
-                expected,
-                expectedGroups,
-              }
-            : {
-                type: "capability",
-                id: c.id,
-                settings,
-                reason,
-                expected: expected.settings,
-              },
-        );
-        setSaving(false);
-        fail(err);
-        if (!err) reset();
-      }}
-    >
-      <fieldset disabled={!editable || saving}>
-        {tab === "profile" ? (
-          <>
-            <ProfileFields
-              profile={profile}
-              set={(v) => change(v)}
-              groups={groups}
-              setGroups={(v) => change(profile, v)}
-            />
-            {person?.org === platform &&
-              !can(data, id, "customer_groups.manage") && (
-                <p>
-                  {m("group")}　
-                  {groups
-                    .filter((g) => person.all || person.groups.includes(g))
-                    .map((g) => data.groups.find((x) => x.id === g)?.name)
-                    .join("、") || "—"}
-                </p>
-              )}
-            <dl className="mg-facts">
-              {[
-                [
-                  m("partner"),
-                  agencies
-                    .map((a) => a.name + " · " + (a.until || m("noExpiry")))
-                    .join("、") || m("direct"),
-                ],
-                [
-                  m("origin"),
-                  m(c.origin === "self" ? "originSelf" : "originAdmin"),
-                ],
-                [m("operators"), staff],
-                [m("createdAt"), time(c.created)],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        ) : (
-          <>
-            <div className="mc-business">
-              <fieldset>
-                <legend>{m("channels")}</legend>
-                <Checks
-                  items={customerChannels.map((id) => ({ id, name: id }))}
-                  ids={settings.channels}
-                  change={(channels) => patch({ channels })}
+  return (
+    <>
+      <form
+        className="mc-pad mc-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!editable || !dirty || saving || stale) return;
+          if (tab === "capability" && !reason.trim())
+            return fail(m("reasonRequired"));
+          setSaving(true);
+          const err = await run(
+            tab === "profile"
+              ? {
+                  type: "profile",
+                  id: c.id,
+                  profile,
+                  groups,
+                  expected,
+                  expectedGroups,
+                }
+              : {
+                  type: "capability",
+                  id: c.id,
+                  settings,
+                  reason,
+                  expected: expected.settings,
+                },
+          );
+          setSaving(false);
+          fail(err);
+          if (!err) reset();
+        }}
+      >
+        <fieldset disabled={!editable || saving}>
+          {tab === "profile" ? (
+            <div className="mc-profile-layout">
+              <div className="mc-profile-editor">
+                <h2>
+                  <Building2 size={17} />
+                  {m("orgProfile")}
+                </h2>
+                <ProfileFields
+                  profile={profile}
+                  set={(v) => change(v)}
+                  groups={groups}
+                  setGroups={(v) => change(profile, v)}
                 />
-                {!settings.channels.length && (
-                  <small role="status">{m("platformOff")}</small>
-                )}
-              </fieldset>
-              <div>
-                <label className="mg-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={settings.obs}
-                    onChange={(e) => patch({ obs: e.target.checked })}
-                  />
-                  {m("obsOn")}
-                </label>
-                <small>{m("allowObsHint")}</small>
+                {person?.org === platform &&
+                  !can(data, id, "customer_groups.manage") && (
+                    <p>
+                      {m("group")}　
+                      {groups
+                        .filter((g) => person.all || person.groups.includes(g))
+                        .map((g) => data.groups.find((x) => x.id === g)?.name)
+                        .join("、") || "—"}
+                    </p>
+                  )}
               </div>
+              <aside className="mc-ownership">
+                <h2>
+                  <Network size={17} />
+                  {m("operatingTeam")}
+                </h2>
+                <dl className="mg-facts">
+                  {[
+                    [
+                      m("partner"),
+                      agencies
+                        .map((a) => a.name + " · " + (a.until || m("noExpiry")))
+                        .join("、") || m("direct"),
+                    ],
+                    [
+                      m("origin"),
+                      m(c.origin === "self" ? "originSelf" : "originAdmin"),
+                    ],
+                    [m("operators"), staff],
+                    [m("createdAt"), time(c.created)],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </aside>
             </div>
-            <RecoveryPreview
-              customer={c}
-              strategy={settings.strategy}
-              change={(strategy) => patch({ strategy })}
-            />
-            {editable && (
-              <label>
-                {m("reason")} *
-                <Input
-                  required
-                  value={reason}
-                  onChange={(e) =>
-                    change(profile, groups, settings, e.target.value)
-                  }
-                />
-              </label>
-            )}
-          </>
-        )}
-      </fieldset>
-      {(editable || dirty) && (
-        <div className="mc-save" data-dirty={dirty}>
-          {dirty && (
+          ) : (
             <>
-              <span role={stale || error || !editable ? "alert" : "status"}>
-                {!editable
-                  ? m("denied")
-                  : stale
-                    ? m("stale")
-                    : error ||
-                      (tab === "capability"
-                        ? changes
-                          ? m("changedFields", { n: changes })
-                          : m("noDraftDiff")
-                        : m("unsavedNote"))}
-              </span>
-              <Button
-                type="button"
-                disabled={saving}
-                variant="outline"
-                onClick={reset}
-              >
-                {m(stale ? "refreshDraft" : "revertEdit")}
-              </Button>
+              <div className="mc-business">
+                <fieldset>
+                  <legend>{m("channels")}</legend>
+                  <Checks
+                    items={customerChannels.map((id) => ({ id, name: id }))}
+                    ids={settings.channels}
+                    change={(channels) => patch({ channels })}
+                  />
+                  {!settings.channels.length && (
+                    <small role="status">{m("platformOff")}</small>
+                  )}
+                </fieldset>
+                <div>
+                  <label className="mg-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={settings.obs}
+                      onChange={(e) => patch({ obs: e.target.checked })}
+                    />
+                    {m("obsOn")}
+                  </label>
+                  <small>{m("allowObsHint")}</small>
+                </div>
+              </div>
+              <RecoveryPreview
+                customer={c}
+                strategy={settings.strategy}
+                change={(strategy) => patch({ strategy })}
+              />
+              {editable && (
+                <label>
+                  {m("reason")} *
+                  <Input
+                    required
+                    value={reason}
+                    onChange={(e) =>
+                      change(profile, groups, settings, e.target.value)
+                    }
+                  />
+                </label>
+              )}
             </>
           )}
-          {editable && (
-            <Button
-              type="submit"
-              disabled={
-                saving || !dirty || stale || (tab === "capability" && !changes)
-              }
-            >
-              {m(saving ? "savingNow" : "save")}
-            </Button>
-          )}
-        </div>
-      )}
-    </form>{tab==="capability"&&<LimitPanel org={c.id}/>}</>
+        </fieldset>
+        {(editable || dirty) && (
+          <div className="mc-save" data-dirty={dirty}>
+            {dirty && (
+              <>
+                <span role={stale || error || !editable ? "alert" : "status"}>
+                  {!editable
+                    ? m("denied")
+                    : stale
+                      ? m("stale")
+                      : error ||
+                        (tab === "capability"
+                          ? changes
+                            ? m("changedFields", { n: changes })
+                            : m("noDraftDiff")
+                          : m("unsavedNote"))}
+                </span>
+                <Button
+                  type="button"
+                  disabled={saving}
+                  variant="outline"
+                  onClick={reset}
+                >
+                  {m(stale ? "refreshDraft" : "revertEdit")}
+                </Button>
+              </>
+            )}
+            {editable && (
+              <Button
+                type="submit"
+                disabled={
+                  saving ||
+                  !dirty ||
+                  stale ||
+                  (tab === "capability" && !changes)
+                }
+              >
+                {m(saving ? "savingNow" : "save")}
+              </Button>
+            )}
+          </div>
+        )}
+      </form>
+      {tab === "capability" && <LimitPanel org={c.id} />}
+    </>
   );
 }
 export function MemberTable({ c }: { c: CustomerAccount }) {
@@ -438,13 +459,14 @@ export function CustomerAction({
   const changed = JSON.stringify(original) !== JSON.stringify(c);
   const transfer = action === "handover",
     replace = action === "replaceOwner",
-    resend = action === "resendOwner";
+    resend = action === "resendOwner",
+    revoke = action === "revokeOwnerInvite";
   return (
     <Dialog
       title={m(action) + " · " + c.name}
       close={close}
       disabled={changed}
-      danger={action === "disable" || action === "void" || (transfer && review)}
+      danger={revoke || action === "disable" || action === "void" || (transfer && review)}
       footer={
         review && (
           <Button
@@ -475,7 +497,8 @@ export function CustomerAction({
           return;
         }
         const err = await run(
-          transfer || replace || resend
+          revoke ? { type: "revokeOwnerInvite", id: c.id, expected: original }
+          : transfer || replace || resend
             ? {
                 type: transfer
                   ? "handover"
@@ -484,7 +507,7 @@ export function CustomerAction({
                     : "resendOwner",
                 id: c.id,
                 expected: original,
-                email: resend ? (original.invite?.email ?? "") : email,
+                email: resend ? (original.invite?.email ?? original.revokedOwnerEmail ?? "") : email,
                 ticket,
                 reason,
                 existing: transfer && existing,
@@ -525,7 +548,8 @@ export function CustomerAction({
         </>
       )}
       {action === "void" && <p>{m("voidNote")}</p>}
-      {resend && mask(original.invite?.email ?? "")}
+      {revoke && <p>{m("ownerRevokeNote")}</p>}
+      {(revoke || resend) && mask(original.invite?.email ?? original.revokedOwnerEmail ?? "")}
       {review ? (
         <>
           <p>
@@ -573,7 +597,8 @@ export function CustomerAction({
             <label>
               {m("member")}
               <DemoSelect
-                searchable required
+                searchable
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               >
@@ -605,7 +630,7 @@ export function CustomerAction({
               </label>
             )
           )}
-          {!replace && !resend && (
+          {!replace && !resend && !revoke && (
             <label>
               {m("reason")} *
               <textarea

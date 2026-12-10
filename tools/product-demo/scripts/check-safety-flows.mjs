@@ -17,9 +17,11 @@ const dialog = (p) => p.getByRole("dialog").last();
 const go = (p, route, query = "", lang = "zh-CN") =>
   p.goto(
     origin + "/jsai-demo/" + lang + "/" + route + "/?presentation=1" + query,
+    { waitUntil: "domcontentloaded" },
   );
 for (const p of [web, admin]) {
   p.setDefaultTimeout(8000);
+  p.setDefaultNavigationTimeout(45000);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (e) => {
     if (e.type() === "error" && !e.text().includes("Failed to load resource"))
@@ -32,6 +34,16 @@ try {
     web.getByRole("heading", { name: "词汇规则", exact: true }),
   ).toBeVisible();
   const input = web.getByRole("textbox", { name: "词条内容", exact: true });
+  const tabs = web.locator(".sf-panel .mc-tabs");
+  await input.fill("unfinished banned term");
+  await tabs.getByRole("button").last().click();
+  await expect(input).toBeEmpty();
+  await input.fill("unfinished allowed term");
+  await tabs.getByRole("button").first().click();
+  await expect(input).toHaveValue("unfinished banned term");
+  await input.fill("第一代");
+  await expect(web.locator(".sf-compose [role=alert]")).toContainText("允许词");
+  await expect(web.locator(".sf-compose button[type=submit]")).toBeDisabled();
   await input.fill("review-only phrase");
   await input.dispatchEvent("compositionstart");
   await input.press("Enter");
@@ -57,7 +69,6 @@ try {
   await button(dialog(web), "保存").click();
   await expect(dialog(web)).toHaveCount(0);
   await other.close();
-  const tabs = web.locator(".sf-panel .mc-tabs");
   await tabs.getByRole("button").first().focus();
   await web.keyboard.press("End");
   await expect(tabs.getByRole("button").last()).toBeFocused();
@@ -67,7 +78,28 @@ try {
   );
   await web.keyboard.press("Home");
   await go(admin, "admin/words", "&as=platform-admin");
+  await button(admin, "新增违禁词").click();
+  const countryChoice = dialog(admin)
+    .locator(".sf-scope-field")
+    .filter({ hasText: "国家 / 地区" });
+  const trigger = countryChoice.locator("summary");
+  await trigger.click();
+  await countryChoice.getByRole("searchbox").fill("SG");
+  await countryChoice.getByRole("checkbox", { name: /SG/ }).check();
+  await admin.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toContainText("SG");
+  await expect(countryChoice.getByRole("searchbox")).toBeHidden();
+  await admin.keyboard.press("Escape");
+  await button(dialog(admin), "放弃修改").click();
   await button(admin, "在线检测模拟台").click();
+  await button(dialog(admin), "越南语声调").click();
+  await expect(
+    dialog(admin).getByRole("combobox", { name: "直播语种" }),
+  ).toHaveValue("vi");
+  await expect(
+    dialog(admin).getByRole("textbox", { name: "待测话术" }),
+  ).toHaveValue(/dứt điểm/);
   await dialog(admin)
     .getByRole("combobox", { name: "客户组织", exact: true })
     .selectOption("C-001");
@@ -83,6 +115,10 @@ try {
   await expect(dialog(admin).locator("mark:not([data-exempt])")).toHaveText(
     "review-only phrase",
   );
+  const details = dialog(admin).locator(".sf-results details").first();
+  await details.locator("summary").click();
+  await expect(details.getByRole("table")).toContainText("review-only phrase");
+  await details.locator("summary").click();
   await button(
     web.locator(".sf-vocab > div").filter({ hasText: "review-only phrase" }),
     "删除",
@@ -136,8 +172,16 @@ try {
     .locator(".sf-facets")
     .getByRole("combobox", { name: "国家 / 地区" })
     .selectOption("ID");
+  await admin
+    .locator(".sf-facets")
+    .getByRole("combobox", { name: "平台", exact: true })
+    .selectOption("Shopee");
   await admin.locator(".sf-filter-toggle").click();
   await expect(admin.locator(".sf-filter-summary")).toContainText("ID");
+  const chips = admin.locator(".sf-filter-summary");
+  await chips.getByRole("button", { name: /ID/ }).click();
+  await expect(chips.getByRole("button")).toHaveCount(1);
+  await expect(chips).toContainText("Shopee");
   await button(admin, "重置筛选").click();
   await admin.emulateMedia({ reducedMotion: "reduce" });
   await filters.focus();
@@ -179,7 +223,8 @@ try {
   await expect(
     dialog(admin).getByRole("heading", { name: "过滤并自动封禁" }),
   ).toBeVisible();
-  await dialog(admin).locator("summary").click();
+  await button(dialog(admin), "填写观众与场次").click();
+  await expect(dialog(admin).locator(".sf-disclosure summary")).toBeFocused();
   await dialog(admin)
     .getByRole("combobox", { name: "客户组织", exact: true })
     .selectOption("C-001");
@@ -197,8 +242,9 @@ try {
     storageState: await context.storageState(),
   });
   const ticking = await expiryContext.newPage();
-  await ticking.clock.install();
   await go(ticking, "admin/comments", "&as=platform-operator-a");
+  await expect(button(ticking, "在线测试台")).toBeVisible();
+  await ticking.clock.install();
   await button(ticking, "在线测试台").click();
   await dialog(ticking).locator("summary").click();
   await dialog(ticking)
@@ -285,6 +331,17 @@ try {
   }
   await go(admin, "admin/words", "&as=platform-admin");
   await admin.setViewportSize({ width: 320, height: 720 });
+  await button(admin, "在线检测模拟台").click();
+  const drawer = dialog(admin);
+  await button(drawer, "英文整词边界").click();
+  await button(drawer, "立即检测").click();
+  await expect(drawer.locator(".sf-test-outcome")).toBeFocused();
+  const runBounds = await button(drawer, "立即检测").boundingBox();
+  assert(
+    runBounds && runBounds.y >= 0 && runBounds.y + runBounds.height <= 720,
+  );
+  assert(await drawer.evaluate((n) => n.scrollWidth <= n.clientWidth));
+  await admin.keyboard.press("Escape");
   const more = button(admin, "更多操作");
   await more.focus();
   await admin.keyboard.press("Enter");

@@ -5,7 +5,7 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import { Dialog } from "../admin/management-ui";
 import { visibleCustomers } from "../../shared/scenario/admin-access-model";
 import { visibleSessions, type Payload } from "./actions";
-import { sessionSnapshot } from "./library";
+import { sessionSnapshot, layerTitle } from "./library";
 import {
   download,
   encodePackage,
@@ -17,6 +17,7 @@ import { currentVersion, layers, type Template, type Version } from "./types";
 import { gates, gateKeys, structure } from "./validation";
 import {
   Field,
+  FilePicker,
   Select,
   MaterialView,
   Partners,
@@ -84,17 +85,12 @@ export function ImportDialog({
         >
           {t("sample")}
         </button>
-        <Field label={t("packageFile")}>
-          <input
-            type="file"
-            accept=".json,.zip"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void read(Promise.resolve(f), f.name);
-              e.target.value = "";
-            }}
-          />
-        </Field>
+        <FilePicker
+          label={t("packageFile")}
+          hint={t("packageHint")}
+          accept=".json,.zip"
+          onFile={(f) => void read(Promise.resolve(f), f.name)}
+        />
         <div className="tpl-actions">
           {(["valid", "warning", "invalid"] as const).map((k) => (
             <button
@@ -145,7 +141,7 @@ export function ExtractDialog({
     [id, setId] = useState(""),
     [error, fail] = useState("");
   const list = visibleSessions(ui.data, ui.id, org),
-    s = list.find((x) => x.id === id),
+    s = list.find((x) => x.id === id.trim()),
     snap = s && sessionSnapshot(s);
   return (
     <Dialog
@@ -155,7 +151,7 @@ export function ExtractDialog({
       submit={t("extractDraft")}
       error={error}
       save={async () => {
-        const r = await ui.run({ op: "extract", org, session: id });
+        const r = await ui.run({ op: "extract", org, session: id.trim() });
         if (r.error) fail(ui.label(r.error));
         else {
           close();
@@ -179,7 +175,7 @@ export function ExtractDialog({
           <DemoSuggestions
             label={t("session")}
             value={id}
-            change={(v) => setId(v.trim())}
+            change={setId}
             options={list.map((s) => ({
               value: s.id,
               label: s.name + " · " + s.ratio + " · " + s.id,
@@ -409,24 +405,65 @@ export function Preview({
   ui,
   row,
   close,
+  edit,
 }: {
   ui: UI;
   row: Template;
   close: () => void;
+  edit: () => void;
 }) {
-  const [track, set] = useState(row.online ? "online" : "draft"),
-    v = track === "online" ? row.online! : currentVersion(row),
+  const [showVideo, toggleVideo] = useState(false);
+  const [track, set] = useState(row.draft ? "draft" : "online"),
+    v = (track === "online" ? row.online : row.draft) ?? currentVersion(row),
     { t } = ui,
     assets = ui.data.templates.materials;
   return (
-    <Dialog wide title={t("preview")} close={close}>
+    <Dialog
+      wide
+      title={t("preview")}
+      close={close}
+      footer={
+        <button type="button" className="mg-link" onClick={edit}>
+          {t(ui.manage ? "edit" : "readOnly")}
+        </button>
+      }
+    >
       <div className="tpl-preview">
         <div className="tpl-poster">
-          <MaterialView m={assets[v.cover]} />
-          {v.preview && <MaterialView m={assets[v.preview]} video />}
+          <div className="tpl-preview-frame">
+            {showVideo && v.preview ? (
+              <MaterialView key={v.preview} m={assets[v.preview]} video />
+            ) : (
+              <MaterialView m={assets[v.cover]} />
+            )}
+          </div>
+          {v.preview && (
+            <div
+              className="tpl-view-switch"
+              role="group"
+              aria-label={t("preview")}
+            >
+              <button
+                type="button"
+                aria-pressed={!showVideo}
+                onClick={() => toggleVideo(false)}
+              >
+                {t("coverArt")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={showVideo}
+                onClick={() => toggleVideo(true)}
+              >
+                {t("video")}
+              </button>
+            </div>
+          )}
         </div>
         <div className="tpl-stack">
-          <strong>{row.meta.names.en}</strong>
+          <strong className="tpl-preview-name">
+            {row.meta.names.en || row.code}
+          </strong>
           <small>
             {row.code} · {v.pose && ui.label(v.pose)}
           </small>
@@ -437,10 +474,19 @@ export function Preview({
               ...(row.draft ? ["draft"] : []),
             ]}
             value={track}
-            set={set}
+            set={(v) => {
+              set(v);
+              toggleVideo(false);
+            }}
             display={ui.label}
           />
-          <p>{row.meta.descriptions.en}</p>
+          {(row.meta.descriptions[ui.locale.split("-")[0]!] ||
+            row.meta.descriptions.en) && (
+            <p>
+              {row.meta.descriptions[ui.locale.split("-")[0]!] ||
+                row.meta.descriptions.en}
+            </p>
+          )}
           <dl className="mg-facts">
             {Object.entries({
               platforms: row.meta.platforms.join(" / "),
@@ -472,14 +518,20 @@ export function Preview({
           <p>
             {t("usage")} · {row.recent} / {row.total}
           </p>
-          <ul>
-            {layers(v.document).map((l) => (
-              <li key={l.id}>
-                {l.name} · {ui.label(l.scope)} · {ui.label(l.type)}{" "}
-                {l.binding && " · " + ui.label(l.binding.kind)}
-              </li>
-            ))}
-          </ul>
+          <details className="tpl-preview-layers">
+            <summary>
+              {t("layers")} · {layers(v.document).length}
+            </summary>
+            <ul>
+              {layers(v.document).map((l) => (
+                <li key={l.id}>
+                  {layerTitle(l, ui.label)} · {ui.label(l.scope)} ·{" "}
+                  {ui.label(l.type)}{" "}
+                  {l.binding && " · " + ui.label(l.binding.kind)}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
       </div>
     </Dialog>

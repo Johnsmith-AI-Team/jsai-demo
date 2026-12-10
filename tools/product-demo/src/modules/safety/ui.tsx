@@ -2,7 +2,7 @@
 import { DemoSelect } from "../../shared/components/demo-select";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@ai-live/i18n/react";
-import { ChevronDown, Ellipsis, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Ellipsis, SlidersHorizontal, X } from "lucide-react";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { useAccess } from "../../shared/scenario/admin-access-store";
 import { scopeIds } from "../../shared/scenario/admin-access-model";
@@ -94,7 +94,8 @@ export function Select({
   return (
     <label className="sf-field">
       <span>{label}</span>
-      <DemoSelect searchable={searchable}
+      <DemoSelect
+        searchable={searchable}
         aria-label={label}
         value={value}
         onChange={(e) => set(e.target.value)}
@@ -191,12 +192,16 @@ export function SecondaryActions({ children }: { children: ReactNode }) {
 export function FilterBar({
   search,
   active,
+  remove,
+  tools,
   reset,
   hasQuery,
   children,
 }: {
   search: ReactNode;
-  active: string[];
+  active: { key: string; label: string }[];
+  remove: (key: string) => void;
+  tools?: ReactNode;
   reset: () => void;
   hasQuery: boolean;
   children: ReactNode;
@@ -223,14 +228,23 @@ export function FilterBar({
         {(active.length > 0 || hasQuery) && (
           <LinkButton onClick={reset}>{t("reset")}</LinkButton>
         )}
+        {tools && <div className="sf-library-tools">{tools}</div>}
       </div>
       <div className="sf-facets" id={id} hidden={!open}>
         {children}
       </div>
-      {!open && !!active.length && (
+      {!!active.length && (
         <div className="sf-filter-summary">
-          {active.map((v) => (
-            <span key={v}>{v}</span>
+          {active.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-label={t("removeFilter", { label })}
+              onClick={() => remove(key)}
+            >
+              {label}
+              <X size={12} aria-hidden="true" />
+            </button>
           ))}
         </div>
       )}

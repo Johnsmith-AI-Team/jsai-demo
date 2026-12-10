@@ -3,6 +3,13 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@ai-live/ui";
 import {
+  BookOpenCheck,
+  CheckCircle2,
+  CirclePause,
+  Globe2,
+  MessageSquareText,
+  Replace,
+  Tags,
   Download,
   FileInput,
   FlaskConical,
@@ -110,7 +117,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
     name: (k: string) => string = t,
   ) => (
     <Select
-      searchable={["country","language"].includes(key) || undefined}
+      searchable={["country", "language"].includes(key) || undefined}
       label={t(key)}
       empty={t("all")}
       items={items}
@@ -148,55 +155,55 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
         <FlaskConical size={15} />
         {t(word ? "simulate" : "testComments")}
       </Button>
-      {(manage || exportable) && (
-        <SecondaryActions>
-          {manage && (
-            <>
-              {word && (
-                <Button
-                  variant="outline"
-                  onClick={() => open({ type: "paste" })}
-                >
-                  <ListPlus size={15} />
-                  {t("paste")}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => open({ type: "import" })}
-              >
-                <FileInput size={15} />
-                {t("importFile")}
-              </Button>
-            </>
-          )}
-          {exportable && (
-            <Button
-              variant="outline"
-              onClick={async () => {
-                const res = await ui.run({
-                  type: "export",
-                  subject: kind,
-                  ids: rows.map((r) => r.id),
-                });
-                if (res.error) ui.notify(ui.errorText(res));
-                else
-                  download(
-                    kind + ".csv",
-                    csv([headers(kind), ...rows.map(ruleCells)]),
-                  );
-              }}
-            >
-              <Download size={15} />
-              {t("export")}
-            </Button>
-          )}
-        </SecondaryActions>
-      )}
     </div>
   );
+  const tools = (manage || exportable) && (
+    <SecondaryActions>
+      {manage && (
+        <>
+          {word && (
+            <Button variant="outline" onClick={() => open({ type: "paste" })}>
+              <ListPlus size={15} />
+              {t("paste")}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => open({ type: "import" })}>
+            <FileInput size={15} />
+            {t("importFile")}
+          </Button>
+        </>
+      )}
+      {exportable && (
+        <Button
+          variant="outline"
+          onClick={async () => {
+            const res = await ui.run({
+              type: "export",
+              subject: kind,
+              ids: rows.map((r) => r.id),
+            });
+            if (res.error) ui.notify(ui.errorText(res));
+            else
+              download(
+                kind + ".csv",
+                csv([headers(kind), ...rows.map(ruleCells)]),
+              );
+          }}
+        >
+          <Download size={15} />
+          {t("export")}
+        </Button>
+      )}
+    </SecondaryActions>
+  );
   return (
-    <ManagementPage page={kind} title={t(kind)} action={actions}>
+    <ManagementPage
+      page={kind}
+      title={t(kind)}
+      description={t(word ? "wordsIntro" : "commentsIntro")}
+      icon={word ? <BookOpenCheck /> : <MessageSquareText />}
+      action={actions}
+    >
       {word && (
         <div className="sf-stats">
           {(["total", "enabled", "disabled", "withReplacement"] as const).map(
@@ -210,6 +217,12 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                       ? r.enabled
                       : !r.enabled),
               ).length;
+              const Icon = {
+                total: Tags,
+                enabled: CheckCircle2,
+                disabled: CirclePause,
+                withReplacement: Replace,
+              }[k];
               return (
                 <button
                   key={k}
@@ -233,6 +246,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                         : f.state === k
                   }
                 >
+                  <Icon size={17} aria-hidden="true" />
                   <span>{t(k)}</span>
                   <strong>{count}</strong>
                 </button>
@@ -243,6 +257,8 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
       )}
       <section className="mg-panel sf-panel">
         <FilterBar
+          tools={tools}
+          remove={(key) => filter(key, "")}
           search={
             <SearchField
               value={q}
@@ -256,17 +272,19 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
           hasQuery={!!q}
           active={Object.entries(f)
             .filter(([, v]) => v)
-            .map(([k, v]) =>
-              k === "country"
-                ? ui.countryName(v)
-                : k === "platform"
-                  ? v
-                  : k === "language"
-                    ? ui.langName(v)
-                    : k === "replacement"
-                      ? t("withReplacement")
-                      : t(v),
-            )}
+            .map(([k, v]) => ({
+              key: k,
+              label:
+                k === "country"
+                  ? ui.countryName(v)
+                  : k === "platform"
+                    ? v
+                    : k === "language"
+                      ? ui.langName(v)
+                      : k === "replacement"
+                        ? t("withReplacement")
+                        : t(v),
+            }))}
           reset={() => {
             setFilters({});
             search("");
@@ -329,23 +347,41 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
           rows={rows.map((r) => ({
             id: r.id,
             cells: () => [
-              <div key="name" className="sf-cell">
+              <div key="name" className="sf-cell sf-term">
                 <strong>{r.kind === "word" ? r.text : r.name}</strong>
                 {r.kind === "comment" && <code>{r.text}</code>}
-                <small>{t(r.mode)}</small>
+                <small data-regex={r.mode === "regex"}>{t(r.mode)}</small>
               </div>,
-              <div key="scope" className="sf-cell">
-                <span>{r.platforms.join(" · ") || t("allPlatforms")}</span>
-                {r.kind === "word" && (
-                  <small>{r.countries.join(" · ") || t("allCountries")}</small>
+              <div key="scope" className="sf-cell sf-scope">
+                {!r.platforms.length &&
+                !r.language &&
+                (r.kind === "comment" || !r.countries.length) ? (
+                  <span className="sf-universal">
+                    <Globe2 size={14} />
+                    {t(r.kind === "word" ? "anyScope" : "allCommentScope")}
+                  </span>
+                ) : (
+                  <>
+                    <span>{r.platforms.join(" · ") || t("allPlatforms")}</span>
+                    <small>
+                      {[
+                        r.kind === "word" &&
+                          (r.countries.join(" / ") || t("allCountries")),
+                        r.language
+                          ? ui.langName(r.language)
+                          : t("allLanguages"),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </>
                 )}
-                <small>
-                  {r.language ? ui.langName(r.language) : t("allLanguages")}
-                </small>
               </div>,
               ...(r.kind === "word"
                 ? [
-                    t(r.category),
+                    <span className="sf-category" key="category">
+                      {t(r.category)}
+                    </span>,
                     r.replacement || "—",
                     <span key="note" className="sf-truncate" title={r.note}>
                       {r.note || "—"}
@@ -371,6 +407,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                 disabled={!manage}
                 onClick={() => batch(r.enabled ? "disable" : "enable", [r.id])}
               >
+                <i aria-hidden="true" />
                 {t(r.enabled ? "enabled" : "disabled")}
               </button>,
               <div key="updated" className="sf-cell">

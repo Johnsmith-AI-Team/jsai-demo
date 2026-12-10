@@ -17,6 +17,41 @@ describe("offline ZIP and JSON packages", () => {
       await matchesFormat(new Blob(["fake data with avc1"]), "video/mp4"),
     ).toBe(false);
   });
+  it("rejects unsupported stage settings or malformed bindings without losing the layer location", async () => {
+    const db = seedTemplates(),
+      doc = structuredClone(db.items[0]!.online!.document);
+    const raw = {
+      ...doc,
+      safeZoneProfile: "wide",
+      productLayers: doc.productLayers.map((l, i) =>
+        i === 1 ? { ...l, binding: "product_image" } : l,
+      ),
+    };
+    const report = await parsePackage(
+      new Blob([JSON.stringify(raw)]),
+      "layout.json",
+      db.materials,
+    );
+    expect(report.payload).toBeUndefined();
+    expect(report.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ at: "safeZoneProfile" }),
+        expect.objectContaining({
+          at: expect.stringContaining("productLayers[1]"),
+        }),
+      ]),
+    );
+    doc.globalLayers[0]!.materialRef = null;
+    const skeleton = await parsePackage(
+      new Blob([JSON.stringify(doc)]),
+      "layout.json",
+      db.materials,
+    );
+    expect(skeleton.payload).toBeDefined();
+    expect(skeleton.warnings).toContainEqual(
+      expect.objectContaining({ key: "placeholderMedia" }),
+    );
+  });
   it("round-trips every layer and media byte, deduplicating by actual SHA-256", async () => {
     const db = seedTemplates(),
       r = db.items[1]!,

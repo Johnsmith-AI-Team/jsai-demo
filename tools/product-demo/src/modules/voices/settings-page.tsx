@@ -3,11 +3,12 @@ import { LimitPanel } from "../anchors/limits";
 import { useState } from "react";
 import { useLocale, useTranslations } from "@ai-live/i18n/react";
 import { Button } from "@ai-live/ui";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import {
   DataTable,
   Dialog,
   ManagementPage,
+  SearchField,
   useManagement,
 } from "../admin/management-ui";
 import { Panel } from "../admin/controls";
@@ -206,9 +207,30 @@ export function VoiceSettings() {
     t = useTranslations("voice"),
     locale = useLocale(),
     { notify } = useScenario();
-  const [group, set] = useState<Dictionary|"hostStyles"|"categories"|"limits">("languages"),
+  const [group, set] = useState<
+      Dictionary | "hostStyles" | "categories" | "limits"
+    >("languages"),
     [editing, edit] = useState<Option | "new">();
-  const list=group==="hostStyles"?data.anchors.styles:group==="categories"?data.anchors.categories:group==="limits"?[]:data.voices[group];
+  const [query, setQuery] = useState("");
+  const list =
+    group === "hostStyles"
+      ? data.anchors.styles
+      : group === "categories"
+        ? data.anchors.categories
+        : group === "limits"
+          ? []
+          : data.voices[group];
+  const voiceDictionary =
+    group === "languages" || group === "styles" || group === "regions";
+  const term = query.trim().toLowerCase();
+  const visible =
+    voiceDictionary && term
+      ? list.filter((o) =>
+          [o.code, ...Object.values(o.name)].some((value) =>
+            value.toLowerCase().includes(term),
+          ),
+        )
+      : list;
   const latest =
     editing && editing !== "new"
       ? list.find((o) => o.code === editing.code)
@@ -217,10 +239,12 @@ export function VoiceSettings() {
     <ManagementPage
       page="voice-settings"
       action={
-        group!=="limits" && <Button onClick={() => edit("new")}>
-          <Plus size={15} />
-          {t("add")} · {t(group)}
-        </Button>
+        group !== "limits" && (
+          <Button onClick={() => edit("new")}>
+            <Plus size={15} />
+            {t("add")} · {t(group)}
+          </Button>
+        )
       }
     >
       <Panel>
@@ -228,80 +252,126 @@ export function VoiceSettings() {
           <Tabs
             label={t("settings")}
             active={group}
-            choose={set}
-            items={(["languages", "styles", "regions","hostStyles","categories","limits"] as const).map((k) => ({
+            choose={(next) => {
+              set(next);
+              setQuery("");
+            }}
+            items={(
+              [
+                "languages",
+                "styles",
+                "regions",
+                "hostStyles",
+                "categories",
+                "limits",
+              ] as const
+            ).map((k) => ({
               id: k,
               label: t(k + "Tab"),
             }))}
           />
         </div>
-        {group==="limits"?<LimitPanel/>:<div className="vm-table vm-config" key={group}>
-          <DataTable
-            label={t(group)}
-            cols={[
-              "code",
-              "displayName",
-              ...(group === "languages" ? ["script", "samplesShort"] : []),
-              "weight",
-              "enabled",
-              "operations",
-            ].map((k) => t(k))}
-            rows={[...list]
-              .sort((a, b) => b.weight - a.weight)
-              .map((o) => ({
-                id: o.code,
-                cells: [
-                  o.code,
-                  localized(o.name, locale),
-                  ...(group === "languages"
-                    ? [
-                        <span
-                          key="text"
-                          className="vm-ellipsis"
-                          title={o.script}
-                        >
-                          {o.script || "—"}
-                        </span>,
-                        o.samples.filter(Boolean).length,
-                      ]
-                    : []),
-                  o.weight,
-                  <input
-                    key="enabled"
-                    type="checkbox"
-                    className="mg-switch"
-                    role="switch"
-                    aria-label={t("enabled") + " " + o.code}
-                    checked={o.enabled}
-                    onChange={async () => {
-                      const result = await editVoices((s) =>
-                        configure(
-                          s,
-                          id,
-                          group,
-                          { ...o, enabled: !o.enabled },
-                          o,
-                        ),
-                      );
-                      if (result) {
-                        notify(t(result));
-                        edit(o);
-                      }
-                    }}
-                  />,
-                  <button
-                    key="edit"
-                    className="mg-link"
-                    onClick={() => edit(o)}
-                  >
-                    {t("edit")}
-                  </button>,
-                ],
-              }))}
-          />
-        </div>}
+        {voiceDictionary && (
+          <div className="mg-tools mc-tools vm-tools vm-dictionary-tools">
+            <SearchField
+              label={t("findOption")}
+              value={query}
+              onChange={setQuery}
+            />
+            <small role="status">
+              {t("dictionaryCount", {
+                n: visible.length,
+                active: visible.filter((o) => o.enabled).length,
+              })}
+            </small>
+          </div>
+        )}
+        {group === "limits" ? (
+          <LimitPanel />
+        ) : (
+          <div className="vm-table vm-config" data-voice-dictionary={voiceDictionary} key={group}>
+            <DataTable
+              label={t(group)}
+              cols={[
+                "code",
+                "displayName",
+                ...(group === "languages" ? ["script", "samplesShort"] : []),
+                "weight",
+                "enabled",
+                "operations",
+              ].map((k) => t(k))}
+              rows={[...visible]
+                .sort((a, b) => b.weight - a.weight)
+                .map((o) => ({
+                  id: o.code,
+                  cells: [
+                    o.code,
+                    localized(o.name, locale),
+                    ...(group === "languages"
+                      ? [
+                          o.script ? (
+                            <details key="text" className="vm-dict-script">
+                              <summary
+                                aria-label={
+                                  t("expandScript") +
+                                  " · " +
+                                  localized(o.name, locale)
+                                }
+                              >
+                                <span className="vm-script-collapsed">
+                                  {o.script}
+                                </span>
+                                <span className="vm-script-expanded">
+                                  {t("script")}
+                                </span>
+                                <ChevronDown size={13} />
+                              </summary>
+                              <p>{o.script}</p>
+                            </details>
+                          ) : (
+                            "—"
+                          ),
+                          o.samples.filter(Boolean).length,
+                        ]
+                      : []),
+                    o.weight,
+                    <input
+                      key="enabled"
+                      type="checkbox"
+                      className="mg-switch"
+                      role="switch"
+                      aria-label={t("enabled") + " " + o.code}
+                      checked={o.enabled}
+                      onChange={async () => {
+                        const result = await editVoices((s) =>
+                          configure(
+                            s,
+                            id,
+                            group,
+                            { ...o, enabled: !o.enabled },
+                            o,
+                          ),
+                        );
+                        if (result) {
+                          notify(t(result));
+                          edit(o);
+                        }
+                      }}
+                    />,
+                    <button
+                      key="edit"
+                      className="mg-link"
+                      onClick={() => edit(o)}
+                    >
+                      {t("edit")}
+                    </button>,
+                  ],
+                }))}
+            />
+          </div>
+        )}
       </Panel>
-      {editing && group!=="limits" && (
+      {editing && group !== "limits" && (
         <OptionEditor
           key={JSON.stringify(editing)}
           stale={

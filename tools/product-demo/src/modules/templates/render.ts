@@ -1,4 +1,4 @@
-import { dataUrl, materialBlob } from "./media";
+import { dataUrl, materialBlob, maxCoverMB } from "./media";
 import { resolved, sampleProducts } from "./library";
 import {
   layers,
@@ -21,16 +21,17 @@ export const defaultSimulation: Simulation = {
 };
 export function simulatedProduct(sim: Simulation) {
   return {
-    ...sampleProducts[sim.lang],
+    ...sampleProducts[sim.lang === "placeholders" ? "en" : sim.lang],
     ...(sim.empty ? { product_price: "", promotion_text: "" } : {}),
   };
 }
-export const stageLayers = (d: VisualTemplateDocument, s: Simulation) =>
-  (s.product ? layers(d) : d.globalLayers).filter(
+export function stageLayers(d: VisualTemplateDocument, s: Simulation) {
+  const product = simulatedProduct(s);
+  return (s.product ? layers(d) : d.globalLayers).filter(
     (l) =>
-      resolved(l, simulatedProduct(s)) !== null &&
-      !(l.isAnchorSlot && s.host === "hidden"),
+      resolved(l, product) !== null && !(l.isAnchorSlot && s.host === "hidden"),
   );
+}
 type Frame = HTMLImageElement | HTMLVideoElement;
 export class StageMedia {
   private cache = new Map<
@@ -127,15 +128,16 @@ export class StageMedia {
   }
 }
 // Load the same local faces before painting the preview or capturing its cover.
-let stageFonts: Promise<unknown> | undefined;
+let stageFonts: Promise<PromiseSettledResult<FontFace[]>[]> | undefined;
 function readyFonts() {
-  stageFonts ??= Promise.all(
+  stageFonts ??= Promise.allSettled(
     fonts.map((family) =>
       document.fonts.load('16px "Template ' + family + '"'),
     ),
   );
   return stageFonts;
 }
+const textCache = new WeakMap<VisualLayer, { text: string; lines: string[] }>();
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 function textLayer(
   ctx: CanvasRenderingContext2D,
@@ -165,38 +167,41 @@ function textLayer(
       s.maxLines,
       Math.max(1, Math.floor((l.height - 2 * s.paddingY) / step)),
     );
-  const lines: string[] = [];
-  let line = "";
-  for (const { segment: ch } of graphemes.segment(text)) {
-    if (ch === "\n" || (line && ctx.measureText(line + ch).width > w)) {
-      lines.push(line);
-      line = "";
+  let layout = textCache.get(l);
+  if (!layout || layout.text !== text) {
+    const lines: string[] = [];
+    let line = "";
+    for (const { segment: ch } of graphemes.segment(text)) {
+      if (ch === "\n" || (line && ctx.measureText(line + ch).width > w)) {
+        lines.push(line);
+        line = "";
+      }
+      if (ch !== "\n") line += ch;
     }
-    if (ch !== "\n") line += ch;
-  }
-  lines.push(line);
-  if (lines.length > max) {
-    let last = lines[max - 1] ?? "";
-    const chars = Array.from(graphemes.segment(last), (part) => part.segment);
-    while (chars.length && ctx.measureText(last + "…").width > w) {
-      chars.pop();
-      last = chars.join("");
+    lines.push(line);
+    if (lines.length > max) {
+      let last = lines[max - 1] ?? "";
+      const chars = Array.from(graphemes.segment(last), (part) => part.segment);
+      while (chars.length && ctx.measureText(last + "…").width > w) {
+        chars.pop();
+        last = chars.join("");
+      }
+      lines[max - 1] = last + "…";
     }
-    lines[max - 1] = last + "…";
+    layout = { text, lines: lines.slice(0, max) };
+    textCache.set(l, layout);
   }
-  lines
-    .slice(0, max)
-    .forEach((str, i) =>
-      ctx.fillText(
-        str,
-        s.textAlign === "center"
-          ? l.width / 2
-          : s.textAlign === "right"
-            ? l.width - s.paddingX
-            : s.paddingX,
-        s.paddingY + i * step,
-      ),
-    );
+  layout.lines.forEach((str, i) =>
+    ctx.fillText(
+      str,
+      s.textAlign === "center"
+        ? l.width / 2
+        : s.textAlign === "right"
+          ? l.width - s.paddingX
+          : s.paddingX,
+      s.paddingY + i * step,
+    ),
+  );
 }
 export async function prepareFrame(
   cache: StageMedia,
@@ -290,32 +295,42 @@ export async function prepareFrame(
             h * scale,
           );
       } else if (l.type === "text")
-        textLayer(ctx, l, resolved(l, product) ?? "");
+        textLayer(
+          ctx,
+          l,
+          resolved(l, product, sim.lang === "placeholders") ?? "",
+        );
       ctx.restore();
     });
     ctx.restore();
   }
   return { draw, videos, missing };
 }
+
 export async function capture(
   doc: VisualTemplateDocument,
   sim: Simulation,
   assets: Record<string, Material>,
 ) {
+  // Keep the live preview at its current time while composing from video first frames.
   const cache = new StageMedia();
   try {
-    const frame = await prepareFrame(cache, doc, sim, assets),
-      canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1920;
+    const frame = await prepareFrame(cache, doc, sim, assets);
     if (frame.missing.length) throw Error("missingAsset");
-    frame.draw(canvas);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(Error("mediaError"))),
-        "image/png",
-      ),
-    );
+    const canvas = document.createElement("canvas");
+    async function png(width: number, height: number) {
+      canvas.width = width;
+      canvas.height = height;
+      frame.draw(canvas);
+      return new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(Error("mediaError"))),
+          "image/png",
+        ),
+      );
+    }
+    const full = await png(1080, 1920);
+    return full.size <= maxCoverMB * 1024 ** 2 ? full : await png(720, 1280);
   } finally {
     cache.close();
   }

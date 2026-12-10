@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { layerTitle } from "./library";
 import { useTranslations } from "@ai-live/i18n/react";
 import {
   bounds,
@@ -22,6 +23,8 @@ import {
   type VisualTemplateDocument,
 } from "./types";
 type Props = {
+  clean?: boolean;
+  inspect?: () => void;
   doc: VisualTemplateDocument;
   assets: Record<string, Material>;
   sim: Simulation;
@@ -63,6 +66,8 @@ type Drag = {
   previousIds: string[];
 };
 export function Stage({
+  clean = false,
+  inspect,
   doc,
   assets,
   sim,
@@ -80,7 +85,9 @@ export function Stage({
     [marquee, box] = useState<Box>(),
     [guides, guide] = useState<{ x?: number; y?: number }>({}),
     [failed, setFailed] = useState<string[]>([]),
-    [retry, setRetry] = useState(0);
+    [retry, setRetry] = useState(0),
+    [loading, setLoading] = useState(false);
+  const lastSimulation = useRef(sim);
   const attempted = useRef(0);
   const t = useTranslations("template"),
     shown = draft ?? doc,
@@ -96,9 +103,12 @@ export function Stage({
     if (!playing) cache.playback([], false);
     const refresh = attempted.current !== retry;
     attempted.current = retry;
+    const delayed = window.setTimeout(() => setLoading(true), 220);
     prepareFrame(cache, shown, sim, assets, refresh)
       .then(({ draw, videos, missing }) => {
         if (cancelled) return;
+        clearTimeout(delayed);
+        setLoading(false);
         setFailed(missing);
         cache.playback(videos, playing);
         let lastPaint = -Infinity;
@@ -114,12 +124,26 @@ export function Stage({
             raf = requestAnimationFrame(paint);
         };
         paint(performance.now());
+        if (
+          lastSimulation.current !== sim &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+          canvas.current?.animate([{ opacity: 0.8 }, { opacity: 1 }], {
+            duration: 120,
+            easing: "ease-out",
+          });
+        lastSimulation.current = sim;
       })
       .catch(() => {
-        if (!cancelled) setFailed([""]);
+        if (!cancelled) {
+          clearTimeout(delayed);
+          setLoading(false);
+          setFailed([""]);
+        }
       });
     return () => {
       cancelled = true;
+      clearTimeout(delayed);
       cancelAnimationFrame(raf);
     };
   }, [shown, sim, assets, playing, retry]);
@@ -131,7 +155,7 @@ export function Stage({
     };
   }
   function start(e: PointerEvent, id?: string, handle = "") {
-    if (e.button !== 0 || !e.isPrimary || drag.current) return;
+    if (clean || e.button !== 0 || !e.isPrimary || drag.current) return;
     e.stopPropagation();
     e.preventDefault();
     stage.current!.focus({ preventScroll: true });
@@ -207,7 +231,10 @@ export function Stage({
         b = resize(l, g.handle, dx, dy, others, e.shiftKey);
       g.next = moveLayers(g.doc, [l.id], (v) => ({ ...v, ...b }));
       const snap = snappedMove(b, 0, 0, others);
-      guide({ x: snap.x, y: snap.y });
+      guide({
+        x: Math.abs(snap.dx) < 0.5 ? snap.x : undefined,
+        y: Math.abs(snap.dy) < 0.5 ? snap.y : undefined,
+      });
     } else {
       const delta = snappedMove(bounds(chosen), dx, dy, others);
       const displacement = visibleMove(
@@ -256,16 +283,28 @@ export function Stage({
       original.height !== selection.height);
   return (
     <div
-      tabIndex={0}
-      data-moving={!!draft}
+      tabIndex={clean ? -1 : 0}
+      onDoubleClick={() => {
+        if (!clean && ids.length === 1) inspect?.();
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (
+          !clean &&
+          ids.length === 1 &&
+          e.target === e.currentTarget &&
+          e.key === "Enter"
+        ) {
+          e.preventDefault();
+          inspect?.();
+        }
+        if (!clean && e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           if (drag.current) finish(drag.current.pointer, false);
           else select([]);
         }
       }}
+      data-moving={!!draft}
       className="tpl-stage"
       ref={stage}
       role="group"
@@ -277,23 +316,28 @@ export function Stage({
       onPointerCancel={(e) => finish(e.pointerId, false)}
     >
       <canvas ref={canvas} width={1080} height={1920} aria-label={t("stage")} />
-      {sim.host === "hidden" &&
+      {!clean &&
+        sim.host === "hidden" &&
         shown.globalLayers
           .filter((l) => l.isAnchorSlot && l.visible)
           .map((l) => (
             <div key={l.id} className="tpl-host-outline" style={boxStyle(l)} />
           ))}
-      {visible
-        .filter((l) => !l.isBackground)
-        .map((l) => (
-          <Hit
-            key={l.id}
-            layer={l}
-            selected={ids.includes(l.id)}
-            handles={!!edit && !l.locked && ids.length === 1 && ids[0] === l.id}
-            start={start}
-          />
-        ))}
+      {!clean &&
+        visible
+          .filter((l) => !l.isBackground)
+          .map((l) => (
+            <Hit
+              key={l.id}
+              layer={l}
+              title={layerTitle(l, t)}
+              selected={ids.includes(l.id)}
+              handles={
+                !!edit && !l.locked && ids.length === 1 && ids[0] === l.id
+              }
+              start={start}
+            />
+          ))}
       {zone !== "none" && (
         <div className="tpl-safe" style={boxStyle(safeBounds(zone))}>
           <span>{t(zone)}</span>
@@ -312,6 +356,11 @@ export function Stage({
         />
       )}
       {marquee && <div className="tpl-box" style={boxStyle(marquee)} />}
+      {loading && (
+        <span className="tpl-loading" role="status">
+          {t("loadingFrame")}
+        </span>
+      )}
       {selection && (
         <div
           aria-hidden="true"
@@ -349,11 +398,13 @@ export function Stage({
 
 function Hit({
   layer: l,
+  title,
   selected,
   handles,
   start,
 }: {
   layer: VisualLayer;
+  title: string;
   selected: boolean;
   handles: boolean;
   start: (e: PointerEvent, id: string, handle?: string) => void;
@@ -364,7 +415,7 @@ function Hit({
       data-selected={selected}
       data-locked={l.locked}
       style={boxStyle(l)}
-      title={l.name}
+      title={title}
       onPointerDown={(e) => start(e, l.id)}
     >
       {handles &&

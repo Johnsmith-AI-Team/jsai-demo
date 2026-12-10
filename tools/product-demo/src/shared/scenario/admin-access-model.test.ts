@@ -54,6 +54,23 @@ const quota: Movement = {
   reason: "contract",
 };
 describe("Customer lifecycle", () => {
+  it("revokes a fixed owner link before issuing its replacement", () => {
+    let data = seedAccess();
+    const org = data.customers.find((c) => c.id === "C-007")!;
+    const invite = org.invite!;
+    const reissue = { type: "resendOwner", id: org.id, email: invite.email } as const;
+    expect(applyAccess(data, admin, reissue).ok).toBe(false);
+    const revoke = { type: "revokeOwnerInvite", id: org.id, expected: org } as const;
+    expect(applyAccess(data, ops, revoke).ok).toBe(false);
+    data = apply(data, revoke);
+    expect(applyAccess(data, "guest", { type: "accept", ...invite }).ok).toBe(false);
+    data = apply(data, reissue);
+    const replacement = data.customers.find((c) => c.id === org.id)!.invite!;
+    expect(replacement.email).toBe(invite.email);
+    expect(replacement.token).not.toBe(invite.token);
+    expect(applyAccess(data, admin, revoke)).toMatchObject({ ok: false, error: "stale" });
+    expect(applyAccess(data, "guest", { type: "accept", ...replacement }).ok).toBe(true);
+  });
   it("shows six states without treating an exhausted add-on as expired", () => {
     const s = seedAccess();
     expect(new Set(s.customers.map((c) => service(s, c)))).toEqual(

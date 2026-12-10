@@ -86,13 +86,17 @@ function ChoicePopup({
         margin = 8;
       const above = rect.top - y - margin - gap,
         below = y + height - margin - rect.bottom - gap;
-      const up = below < Math.min(el.scrollHeight, 250) && above > below;
+      const items = list.current;
+      const naturalHeight =
+        el.offsetHeight + (items ? items.scrollHeight - items.clientHeight : 0);
+      const up = below < Math.min(naturalHeight, 344) && above > below;
       el.style.width =
         Math.min(
           width - 2 * margin,
           Math.max(rect.width, searchable ? 242 : 176),
         ) + "px";
-      el.style.maxHeight = Math.max(0, up ? above : below) + "px";
+      el.style.maxHeight =
+        Math.max(0, Math.min(344, up ? above : below)) + "px";
       el.style.left =
         Math.max(
           x + margin,
@@ -129,8 +133,15 @@ function ChoicePopup({
   }, [anchor, close, external, searchable]);
 
   useLayoutEffect(() => {
-    if (activeId)
-      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+    const viewport = list.current;
+    const option = activeId && document.getElementById(activeId);
+    if (viewport && option) {
+      const bounds = viewport.getBoundingClientRect();
+      const row = option.getBoundingClientRect();
+      if (row.top < bounds.top) viewport.scrollTop += row.top - bounds.top;
+      else if (row.bottom > bounds.bottom)
+        viewport.scrollTop += row.bottom - bounds.bottom;
+    }
     if (external && activeId)
       anchor.setAttribute("aria-activedescendant", activeId);
     return () => {
@@ -274,7 +285,9 @@ function ChoicePopup({
               {o.label}
               {searchable &&
                 !o.label.toLowerCase().includes(o.value.toLowerCase()) &&
-                /[-@][\w-]+/.test(o.value) && <small>{o.value}</small>}
+                /^(?=.*\d)[a-z][a-z\d]*(?:-[a-z\d]+)+$/i.test(o.value) && (
+                  <small>{o.value}</small>
+                )}
             </span>
             {o.value === selected && <Check size={15} aria-hidden="true" />}
           </div>
@@ -388,7 +401,12 @@ export function DemoSelect({
             const option = Array.from(control.options).find(
               (o) => o.value === value,
             );
-            if (!option || option.disabled || control.value === value) return;
+            if (
+              !option ||
+              option.matches(":disabled") ||
+              control.value === value
+            )
+              return;
             control.value = value;
             control.dispatchEvent(new Event("change", { bubbles: true }));
           }}

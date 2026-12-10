@@ -107,7 +107,8 @@ export function Select({
   const t = useText();
   return (
     <Field label={label}>
-      <DemoSelect searchable={["selectHost", "voice", "clips", "language"].includes(label) || undefined}
+      <DemoSelect
+        searchable={["selectHost", "voice", "clips", "language"].includes(label) || undefined}
         aria-label={t(label)}
         value={value}
         onChange={(e) => change(e.target.value)}

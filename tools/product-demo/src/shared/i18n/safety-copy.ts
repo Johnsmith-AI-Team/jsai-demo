@@ -1,4 +1,123 @@
 const labels = {
+  readyRows: ["可新增", "Ready to import", "追加可能"],
+  skippedRows: ["重复跳过", "Duplicates skipped", "重複でスキップ"],
+  invalidRows: ["校验失败", "Invalid", "無効"],
+  viewerIdentity: ["观众身份", "Viewer identity", "視聴者情報"],
+  setViewer: [
+    "填写观众与场次",
+    "Set viewer and stream",
+    "視聴者と配信枠を指定",
+  ],
+
+  wordsIntro: [
+    "检查主播话术中的平台违禁词，按平台、地区和语种配置替换建议。",
+    "Check host scripts for restricted terms and tailor replacements by platform, region and language.",
+    "配信原稿の禁止用語を検出し、プラットフォーム・地域・言語別に置換候補を設定します。",
+  ],
+  commentsIntro: [
+    "在弹幕进入 AI 问答前过滤内容，可对命中规则的观众自动封禁。",
+    "Filter incoming comments before AI replies and set when a match should restrict the viewer.",
+    "AIが応答する前にコメントを検査し、一致した視聴者の自動制限を設定します。",
+  ],
+  bansIntro: [
+    "按平台观众 ID 查看封禁范围、到期时间和历史记录。",
+    "Look up a viewer’s restrictions, expiry and history by platform ID.",
+    "プラットフォームの視聴者IDで制限範囲・期限・履歴を確認できます。",
+  ],
+  scopeSelection: ["{first} 等（另 {n} 项）", "{first} +{n}", "{first} ほか{n}件"],
+  scopeGuide: [
+    "留空的维度适用于全部。",
+    "An empty field applies to all values.",
+    "未指定の項目はすべてに適用されます。",
+  ],
+  removeFilter: [
+    "移除筛选「{label}」",
+    "Remove {label} filter",
+    "「{label}」の絞り込みを解除",
+  ],
+  ruleDefinition: ["匹配规则", "Matching rule", "一致ルール"],
+  disposition: ["命中后处理", "When a rule matches", "一致時の処理"],
+  context: ["检测条件", "Test settings", "検査条件"],
+  examplesLabel: ["试用示例", "Try a sample", "入力例"],
+  sampleEn: ["英文整词边界", "English word boundaries", "英語の単語境界"],
+  sampleZh: ["中文词条重叠", "Overlapping Chinese terms", "中国語の重複範囲"],
+  sampleId: [
+    "印尼站外导流",
+    "Indonesian off-platform contact",
+    "インドネシア語の外部誘導",
+  ],
+  sampleVi: ["越南语声调", "Vietnamese tones", "ベトナム語の声調"],
+  originalScript: ["原文检测结果", "Checked script", "原文の検査結果"],
+  detailsCount: [
+    "命中规则明细（{n}）",
+    "Matched rules ({n})",
+    "一致したルール（{n}件）",
+  ],
+  testPlaceholder: [
+    "粘贴待测话术，或选用下方示例",
+    "Paste a script or choose a sample below",
+    "原稿を貼り付けるか、下の入力例を選んでください",
+  ],
+  commentPlaceholder: [
+    "输入观众发送的弹幕",
+    "Enter the viewer’s comment",
+    "視聴者のコメントを入力してください",
+  ],
+  lineLimitHint: [
+    "单条验证最多支持 5 行，请减少测试文本。",
+    "Test up to five lines at a time. Remove extra lines to continue.",
+    "一度に検証できるのは5行までです。行数を減らしてください。",
+  ],
+  winnerPriority: [
+    "优先级 {n}，高于其他命中规则。",
+    "Priority {n} is higher than the other matches.",
+    "優先度{n}が他の一致ルールより高いため適用されます。",
+  ],
+  winnerTie: [
+    "优先级同为 {n}，自动封禁优先于仅过滤。",
+    "At equal priority {n}, an automatic ban takes precedence over filtering alone.",
+    "同じ優先度{n}では、除外のみより自動制限が優先されます。",
+  ],
+  winnerRecent: [
+    "优先级与动作相同，按最近更新顺序裁决。",
+    "Priority and action are tied. The most recently updated rule takes precedence.",
+    "優先度と処理が同じため、更新日時の新しいルールが優先されます。",
+  ],
+  banPrecedence: [
+    "该观众已有生效封禁，弹幕在规则匹配前被拦截。",
+    "An active restriction blocks this viewer before comment rules run.",
+    "この視聴者には有効な制限があるため、ルールの照合前にコメントを除外しました。",
+  ],
+  deliveryNeeds: [
+    "记录本次入站前，请在「模拟观众与场次」中补全观众和作用域。",
+    "Complete the viewer and scope under the stream settings to record this delivery.",
+    "受信を記録するには、視聴者と配信枠の設定で対象と適用範囲を指定してください。",
+  ],
+  newTerm: ["快速添加", "Quick add", "用語を追加"],
+  savedTerms: ["已保存词条", "Saved terms", "登録済み用語"],
+  blockedExample: [
+    "例如：已结束的促销口号",
+    "e.g. an expired promotion",
+    "例：終了したキャンペーン名",
+  ],
+  allowedExample: [
+    "例如：已备案的产品型号",
+    "e.g. a registered product name",
+    "例：登録済みの商品名",
+  ],
+  optional: ["选填", "Optional", "任意"],
+  clearChoices: ["恢复全部通用", "Apply to all", "すべてに適用"],
+  anyScope: [
+    "全平台 · 全地区 · 全语种",
+    "All platforms, regions and languages",
+    "全プラットフォーム・全地域・全言語",
+  ],
+  allCommentScope: [
+    "全平台 · 全语种",
+    "All platforms and languages",
+    "全プラットフォーム・全言語",
+  ],
+
   noEnabledLanguage: [
     "暂无已启用的直播语种",
     "No enabled stream languages",

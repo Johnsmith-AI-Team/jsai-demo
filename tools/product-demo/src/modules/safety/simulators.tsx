@@ -1,6 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ShieldAlert, ShieldBan, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  FlaskConical,
+  Settings2,
+  ShieldAlert,
+  ShieldBan,
+  ShieldCheck,
+} from "lucide-react";
 import { Dialog } from "../admin/management-ui";
 import { customerChannels } from "../../shared/data/fixtures";
 import type { CustomerAccount } from "../../shared/scenario/admin-access-model";
@@ -29,6 +35,41 @@ function Verdict({
         {children}
       </h3>
     </div>
+  );
+}
+function useTestRun() {
+  const [ran, setRan] = useState(false);
+  const output = useRef<HTMLDivElement>(null);
+  function run() {
+    setRan(true);
+    requestAnimationFrame(() => {
+      if (!output.current) return;
+      output.current.focus({ preventScroll: true });
+      output.current.scrollIntoView({ block: "nearest" });
+    });
+  }
+  return { ran, run, output };
+}
+
+function RunButton({
+  ui,
+  disabled,
+  onClick,
+}: {
+  ui: SafetyUI;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="sf-primary sf-run"
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <FlaskConical size={16} />
+      {ui.t("run")}
+    </button>
   );
 }
 // Re-evaluate an open simulation at the next expiry, including after a tab sleeps.
@@ -128,7 +169,7 @@ export function ScriptTest({
     ),
     [org, setOrg] = useState(customer?.id ?? ""),
     [text, setText] = useState(""),
-    [ran, run] = useState(false);
+    { ran, run, output } = useTestRun();
   const activeLanguage = languages.includes(language)
     ? language
     : (languages[0] ?? "");
@@ -158,102 +199,129 @@ export function ScriptTest({
         .join(" · "),
     })) ?? [];
   return (
-    <Dialog wide title={t(customer ? "selfTest" : "simulate")} close={close}>
-      <div className="sf-grid">
-        <Select
-          label={t("platform")}
-          items={customerChannels}
-          value={platform}
-          set={setPlatform}
+    <Dialog
+      drawer
+      title={t(customer ? "selfTest" : "simulate")}
+      close={close}
+      footer={
+        <RunButton
+          ui={ui}
+          disabled={!activeLanguage || !text.trim()}
+          onClick={run}
         />
-        <Select
-          searchable label={t("country")}
-          items={countries}
-          name={ui.countryName}
-          value={country}
-          set={setCountry}
-        />
-        <Select
-          searchable label={t("language")}
-          items={languages}
-          name={ui.langName}
-          value={activeLanguage}
-          empty={languages.length ? undefined : t("noEnabledLanguage")}
-          disabled={!languages.length}
-          set={setLanguage}
-        />
-        {!customer && (
+      }
+    >
+      <section className="sf-form-section">
+        <header>
+          <h3>
+            <Settings2 size={16} />
+            {t("context")}
+          </h3>
+          {customer && <small>{customer.name}</small>}
+        </header>
+        <div className="sf-grid">
           <Select
-            searchable label={t("organization")}
-            items={ui.customers.map((c) => c.id)}
-            name={(id) =>
-              ui.customers.find((c) => c.id === id)!.name + " · " + id
-            }
-            disabled={!ui.customers.length}
-            value={scopedOrg}
-            empty={t("platformOnly")}
-            set={setOrg}
+            label={t("platform")}
+            items={customerChannels}
+            value={platform}
+            set={setPlatform}
           />
-        )}
-      </div>
-      {!customer && !ui.customers.length && <small>{t("noScope")}</small>}
-      <label>
-        {t("script")}
+          <Select
+            searchable
+            label={t("country")}
+            items={countries}
+            name={ui.countryName}
+            value={country}
+            set={setCountry}
+          />
+          <Select
+            searchable
+            label={t("language")}
+            items={languages}
+            name={ui.langName}
+            value={activeLanguage}
+            empty={languages.length ? undefined : t("noEnabledLanguage")}
+            disabled={!languages.length}
+            set={setLanguage}
+          />
+          {!customer && (
+            <Select
+              searchable
+              label={t("organization")}
+              items={ui.customers.map((c) => c.id)}
+              name={(id) =>
+                ui.customers.find((c) => c.id === id)!.name + " · " + id
+              }
+              disabled={!ui.customers.length}
+              value={scopedOrg}
+              empty={t("platformOnly")}
+              set={setOrg}
+            />
+          )}
+        </div>
+        {!customer && !ui.customers.length && <small>{t("noScope")}</small>}
+      </section>
+      <label className="sf-test-input">
+        <span>
+          {t("script")}
+          <small aria-hidden="true">{text.length} / 5000</small>
+        </span>
         <textarea
+          aria-label={t("script")}
+          placeholder={t("testPlaceholder")}
           rows={4}
           maxLength={5000}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
       </label>
-      <div className="sf-links">
+      <div className="sf-samples">
+        <span>{t("examplesLabel")}</span>
         {scripts.map((sample, i) => (
           <LinkButton
             key={i}
             onClick={() => {
               setText(sample);
               if (!customer) {
-                const locale = ["en", "zh-CN", "id", "vi"][i]!;
-                if (languages.includes(locale)) setLanguage(locale);
+                const locale = ["en", "zh", "id", "vi"][i]!;
+                const enabled = languages.find(
+                  (v) => v.split("-")[0] === locale,
+                );
+                if (enabled) setLanguage(enabled);
                 setCountry(["SG", "SG", "ID", "VN"][i]!);
                 setPlatform(i === 2 ? "TikTok" : "Shopee");
               }
             }}
           >
-            {t("example", { n: i + 1 })}
+            {t(["sampleEn", "sampleZh", "sampleId", "sampleVi"][i]!)}
           </LinkButton>
         ))}
-        <button
-          className="sf-primary"
-          type="button"
-          disabled={!activeLanguage || !text.trim()}
-          onClick={() => run(true)}
-        >
-          {t("run")}
-        </button>
       </div>
       {result === null && <p role="alert">{t("unavailable")}</p>}
       {result && (
         <section className="sf-results">
-          <Verdict tone={result.highlights.length ? "warn" : "clear"}>
-            {result.highlights.length
-              ? t("flagged", { n: result.highlights.length })
-              : t("passed")}
-          </Verdict>
-          <small>
-            {t("platformHits", {
-              n: result.highlights.filter(
-                (h) => h.primary_source_type === "platform",
-              ).length,
-            })}{" "}
-            ·{" "}
-            {t("orgHits", {
-              n: result.highlights.filter(
-                (h) => h.primary_source_type === "org_banned",
-              ).length,
-            })}{" "}
-            · {t("exemptCount", { n: result.exemptCount })}
-          </small>
+          <div className="sf-test-outcome" tabIndex={-1} ref={output}>
+            <Verdict tone={result.highlights.length ? "warn" : "clear"}>
+              {result.highlights.length
+                ? t("flagged", { n: result.highlights.length })
+                : t("passed")}
+            </Verdict>
+            <small>
+              {t("platformHits", {
+                n: result.highlights.filter(
+                  (h) => h.primary_source_type === "platform",
+                ).length,
+              })}{" "}
+              ·{" "}
+              {t("orgHits", {
+                n: result.highlights.filter(
+                  (h) => h.primary_source_type === "org_banned",
+                ).length,
+              })}{" "}
+              · {t("exemptCount", { n: result.exemptCount })}
+            </small>
+          </div>
+          <h3>{t("originalScript")}</h3>
           <MarkedText
             text={text}
             spans={[
@@ -277,40 +345,60 @@ export function ScriptTest({
             ))
           ) : (
             <>
-              <Listing
-                label={t("matches")}
-                selected={[]}
-                criteria={JSON.stringify([
-                  text,
-                  platform,
-                  country,
-                  activeLanguage,
-                  scopedOrg,
-                ])}
-                columns={[
-                  "text",
-                  "source",
-                  "mode",
-                  "scope",
-                  "category",
-                  "state",
-                  "replacement",
-                  "note",
-                ].map((k) => t(k))}
-                rows={result.matched_rules.map((r, i) => ({
-                  id: r.id + "-" + i,
-                  cells: () => [
-                    r.term + " · " + r.id,
-                    t(r.source === "platform" ? "platformWord" : "org_banned"),
-                    t(r.mode),
-                    r.scope.join(" · ") || t("all"),
-                    t(r.category),
-                    t(r.exempt ? "exempt" : "effective"),
-                    r.replacement || "—",
-                    r.note || "—",
-                  ],
-                }))}
-              />
+              <h3>{t("preview")}</h3>
+              <p className="sf-script">{result.preview}</p>
+              {result.highlights.some((h) => h.partial_replacement) && (
+                <small>{t("mixedOverlap")}</small>
+              )}
+              {result.highlights.some((h) => h.has_regex_hit) && (
+                <small>{t("rewrite")}</small>
+              )}
+
+              {result.matched_rules.length > 0 && (
+                <details className="sf-disclosure">
+                  <summary>
+                    {t("detailsCount", { n: result.matched_rules.length })}
+                  </summary>
+                  <Listing
+                    label={t("matches")}
+                    selected={[]}
+                    criteria={JSON.stringify([
+                      text,
+                      platform,
+                      country,
+                      activeLanguage,
+                      scopedOrg,
+                    ])}
+                    columns={[
+                      "text",
+                      "source",
+                      "mode",
+                      "scope",
+                      "category",
+                      "state",
+                      "replacement",
+                      "note",
+                    ].map((k) => t(k))}
+                    rows={result.matched_rules.map((r, i) => ({
+                      id: r.id + "-" + i,
+                      cells: () => [
+                        r.term + " · " + r.id,
+                        t(
+                          r.source === "platform"
+                            ? "platformWord"
+                            : "org_banned",
+                        ),
+                        t(r.mode),
+                        r.scope.join(" · ") || t("all"),
+                        t(r.category),
+                        t(r.exempt ? "exempt" : "effective"),
+                        r.replacement || "—",
+                        r.note || "—",
+                      ],
+                    }))}
+                  />
+                </details>
+              )}
               <LivePreview
                 data={data.safety}
                 ctx={{
@@ -321,14 +409,6 @@ export function ScriptTest({
                 }}
                 text={text}
               />
-              <h3>{t("preview")}</h3>
-              <p className="sf-script">{result.preview}</p>
-              {result.highlights.some((h) => h.partial_replacement) && (
-                <small>{t("mixedOverlap")}</small>
-              )}
-              {result.highlights.some((h) => h.has_regex_hit) && (
-                <small>{t("rewrite")}</small>
-              )}
             </>
           )}
         </section>
@@ -351,10 +431,11 @@ export function CommentTest({
   const [text, set] = useState(initialRule?.text ?? ""),
     [platform, setPlatform] = useState(customerChannels[0]!),
     [language, setLang] = useState(ui.languages[0] ?? ""),
-    [ran, run] = useState(false),
+    { ran, run, output } = useTestRun(),
     [org, setOrg] = useState(""),
     [viewer, setViewer] = useState(""),
     [room, setRoom] = useState("");
+  const viewerSettings = useRef<HTMLDetailsElement>(null);
   const validCustomers = ui.customers.filter((c) => !c.disabled && !c.voided);
   const activeLanguage = ui.languages.includes(language)
     ? language
@@ -380,8 +461,41 @@ export function CommentTest({
     activeLanguage &&
     !initialRule &&
     decide({ ...data.safety, bans: visibleBans(data, ui.id) }, input, now);
+  const needsContext =
+    !viewer.trim() ||
+    !scopedOrg ||
+    (!!result &&
+      result.winner?.auto &&
+      result.winner.scope === "room" &&
+      !scopedRoom);
+  const nextRule = result && result.matches[1]?.rule;
+  const winner = result && result.winner;
+  const reason =
+    winner &&
+    nextRule &&
+    (winner.priority !== nextRule.priority
+      ? "winnerPriority"
+      : winner.auto !== nextRule.auto
+        ? "winnerTie"
+        : winner.updated !== nextRule.updated
+          ? "winnerRecent"
+          : undefined);
   return (
-    <Dialog wide title={t(rule ? "singleTest" : "testComments")} close={close}>
+    <Dialog
+      drawer
+      title={t(rule ? "singleTest" : "testComments")}
+      close={close}
+      footer={
+        <RunButton
+          ui={ui}
+          disabled={
+            !text.trim() ||
+            (initialRule ? !rule || lines.length > 5 : !activeLanguage)
+          }
+          onClick={run}
+        />
+      }
+    >
       {rule ? (
         <>
           <strong>
@@ -403,30 +517,40 @@ export function CommentTest({
           <small>{t("singleHint")}</small>
         </>
       ) : (
-        <div className="sf-grid">
-          <Select
-            label={t("platform")}
-            value={platform}
-            set={setPlatform}
-            items={customerChannels}
-          />
-          <Select
-            searchable label={t("language")}
-            value={activeLanguage}
-            empty={ui.languages.length ? undefined : t("noEnabledLanguage")}
-            disabled={!ui.languages.length}
-            set={setLang}
-            items={ui.languages}
-            name={ui.langName}
-          />
-        </div>
+        <section className="sf-form-section">
+          <header>
+            <h3>
+              <Settings2 size={16} />
+              {t("context")}
+            </h3>
+          </header>
+          <div className="sf-grid">
+            <Select
+              label={t("platform")}
+              value={platform}
+              set={setPlatform}
+              items={customerChannels}
+            />
+            <Select
+              searchable
+              label={t("language")}
+              value={activeLanguage}
+              empty={ui.languages.length ? undefined : t("noEnabledLanguage")}
+              disabled={!ui.languages.length}
+              set={setLang}
+              items={ui.languages}
+              name={ui.langName}
+            />
+          </div>
+        </section>
       )}
       {!rule && (
-        <details>
+        <details ref={viewerSettings} className="sf-disclosure">
           <summary>{t("viewerContext")}</summary>
           <div className="sf-grid">
             <Select
-              searchable label={t("organization")}
+              searchable
+              label={t("organization")}
               items={validCustomers.map((c) => c.id)}
               name={(id) => validCustomers.find((c) => c.id === id)!.name}
               empty={t("choose")}
@@ -437,7 +561,8 @@ export function CommentTest({
               }}
             />
             <Select
-              searchable label={t("roomId")}
+              searchable
+              label={t("roomId")}
               items={rooms.map((r) => r.id)}
               value={scopedRoom}
               set={setRoom}
@@ -454,40 +579,45 @@ export function CommentTest({
           </div>
         </details>
       )}
-      <label>
-        {t("commentText")}
+      <label className="sf-test-input">
+        <span>
+          {t("commentText")}
+          <small aria-hidden="true">{text.length} / 5000</small>
+        </span>
         <textarea
           rows={4}
           maxLength={5000}
+          aria-label={t("commentText")}
+          placeholder={t("commentPlaceholder")}
           value={text}
           onChange={(e) => set(e.target.value)}
         />
       </label>
-      <div className="sf-links">
-        {["ＷｈａｔｓＡｐｐ", "加Ｖ信", "fake refund"].map((v, i) => (
+      <div className="sf-samples">
+        <span>{t("examplesLabel")}</span>
+        {["ＷｈａｔｓＡｐｐ", "加Ｖ信", "fake refund"].map((v) => (
           <LinkButton key={v} onClick={() => set(v)}>
-            {t("example", { n: i + 1 })}
+            {v}
           </LinkButton>
         ))}
-        <button
-          className="sf-primary"
-          type="button"
-          disabled={
-            !text.trim() ||
-            (initialRule ? !rule || lines.length > 5 : !activeLanguage)
-          }
-          onClick={() => run(true)}
-        >
-          {t("run")}
-        </button>
       </div>
+      {rule && lines.length > 5 && (
+        <p className="mg-error" role="alert">
+          {t("lineLimitHint")}
+        </p>
+      )}
       {ran &&
         rule &&
         lines.length <= 5 &&
         lines.map((line, i) => {
           const spans = matcher(line, true)(rule.text, rule.mode);
           return (
-            <div className="sf-results" key={i}>
+            <div
+              className="sf-results"
+              ref={i === 0 ? output : undefined}
+              tabIndex={-1}
+              key={i}
+            >
               <b>{t(spans.length ? "hit" : "miss")}</b>
               <MarkedText text={line} spans={spans} />
             </div>
@@ -495,28 +625,30 @@ export function CommentTest({
         })}
       {result && (
         <section className="sf-results">
-          <Verdict
-            tone={
-              result.action === "pass"
-                ? "clear"
-                : result.action === "filterOnly"
-                  ? "warn"
-                  : "block"
-            }
-          >
-            {t(result.action)}
-          </Verdict>
+          <div className="sf-test-outcome" tabIndex={-1} ref={output}>
+            <Verdict
+              tone={
+                result.action === "pass"
+                  ? "clear"
+                  : result.action === "filterOnly"
+                    ? "warn"
+                    : "block"
+              }
+            >
+              {t(result.action)}
+            </Verdict>
+            {result.ban && (
+              <p>
+                {t("banPrecedence")} · {t(result.ban.scope)}
+              </p>
+            )}
+            {reason && winner && <p>{t(reason, { n: winner.priority })}</p>}
+          </div>
           {result.winner && permitted(data, ui.id, "safety.ban_manage") && (
             <button
               type="button"
               className="mg-link"
-              disabled={
-                !viewer.trim() ||
-                !scopedOrg ||
-                (result.winner?.auto &&
-                  result.winner.scope === "room" &&
-                  !scopedRoom)
-              }
+              disabled={!!needsContext}
               onClick={async () => {
                 const outcome = await ui.run({ type: "receive", input });
                 if (outcome.error) ui.notify(ui.errorText(outcome));
@@ -525,6 +657,23 @@ export function CommentTest({
               {t(result.winner.auto ? "simulateArrival" : "simulateFilter")}
             </button>
           )}
+          {result.winner &&
+            permitted(data, ui.id, "safety.ban_manage") &&
+            needsContext && (
+              <div className="sf-context-help">
+                <small>{t("deliveryNeeds")}</small>{" "}
+                <LinkButton
+                  onClick={() => {
+                    const section = viewerSettings.current;
+                    if (!section) return;
+                    section.open = true;
+                    section.querySelector("summary")?.focus();
+                  }}
+                >
+                  {t("setViewer")}
+                </LinkButton>
+              </div>
+            )}
           {result.winner?.auto && (
             <p>
               {t(result.winner.scope)} · {t(result.winner.duration)}

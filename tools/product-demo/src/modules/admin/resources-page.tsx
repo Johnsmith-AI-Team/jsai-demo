@@ -1,7 +1,7 @@
 "use client";
 import { DemoSelect } from "../../shared/components/demo-select";
 import { useLocaleState } from "./locale-state";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button, Input } from "@ai-live/ui";
 import { AudioLines, Clock3, Radio, UserRound, ArrowRight } from "lucide-react";
@@ -27,9 +27,11 @@ import {
   DataTable,
   Dialog,
   ManagementPage,
+  Mark,
   SearchField,
   useManagement,
 } from "./management-ui";
+import { useFrame } from "../../shared/components/frame-context";
 import { Filter, FilterSummary, options, Panel, Tabs } from "./controls";
 
 function useQuota() {
@@ -64,7 +66,24 @@ function useQuota() {
               ? m("minutes", { n })
               : n}
         </strong>
-        {until && <small className="mg-sub">{until}</small>}
+        {k === "live_concurrency" && (
+          <span
+            className="mc-quota-meter"
+            data-full={n > 0 && used >= n}
+            aria-hidden="true"
+          >
+            <i
+              style={{
+                width: Math.min(100, (100 * used) / Math.max(1, n)) + "%",
+              }}
+            />
+          </span>
+        )}
+        {until && (
+          <small className="mg-sub" title={m("datesThrough", { date: until })}>
+            {until}
+          </small>
+        )}
       </div>
     );
   };
@@ -133,7 +152,17 @@ export function ResourcesPage() {
   const { data, m, id, person, org, direct, display, permitted, name } =
       useQuota(),
     q = useSearchParams();
-  const [tab, select] = useLocaleState("resources-page-tab", "quotaOverview"),
+  const ledgerTarget =
+    q.get("ledgerOrg") ??
+    (q.get("tab") === "ledger" ? (q.get("org") ?? "") : "");
+  const ledgerAnchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!direct && ledgerTarget) ledgerAnchor.current?.focus();
+  }, [direct, ledgerTarget]);
+  const [tab, select] = useLocaleState(
+      "resources-page-tab",
+      ledgerTarget ? "ledger" : "quotaOverview",
+    ),
     [type, setType] = useLocaleState("resources-page-type", ""),
     [search, find] = useLocaleState("orgSearch", q.get("org") ?? ""),
     [to, edit] = useState("");
@@ -162,7 +191,7 @@ export function ResourcesPage() {
             change={select}
           />
         )}
-        {tab === "quotaOverview" ? (
+        {!direct || tab === "quotaOverview" ? (
           <>
             <div className="mg-tools mc-tools">
               <SearchField
@@ -200,11 +229,17 @@ export function ResourcesPage() {
                 return {
                   id: x,
                   cells: [
-                    <div key="organization">
-                      <b>{name(x)}</b>
-                      <small className="mg-sub">
-                        {m(a ? "agencyOrg" : "customerOrg")} · {x}
-                      </small>
+                    <div
+                      key="organization"
+                      className="mg-identity mc-quota-org"
+                    >
+                      <Mark index={a ? 1 : 0}>{Array.from(name(x))[0]}</Mark>
+                      <span>
+                        <b>{name(x)}</b>
+                        <small className="mg-sub">
+                          {m(a ? "agencyOrg" : "customerOrg")} · {x}
+                        </small>
+                      </span>
                     </div>,
                     ...kinds.map((k) => display(x, k)),
                     permitted && !disabled ? (
@@ -220,12 +255,19 @@ export function ResourcesPage() {
             />
           </>
         ) : (
-          <Ledger />
+          <Ledger initialTarget={ledgerTarget} />
         )}
       </Panel>
       {!direct && (
         <Panel title={m("companyLedger")}>
-          <Ledger />
+          <div
+            ref={ledgerAnchor}
+            tabIndex={-1}
+            aria-label={m("companyLedger")}
+            role="region"
+          >
+            <Ledger initialTarget={ledgerTarget} />
+          </div>
         </Panel>
       )}
       {to && (ids.includes(to) || agencies.includes(to)) && permitted && (
@@ -235,7 +277,8 @@ export function ResourcesPage() {
   );
 }
 export function CustomerQuotas({ c }: { c: CustomerAccount }) {
-  const { m, permitted, direct } = useQuota(),
+  const { m, permitted, direct, data, id } = useQuota(),
+    frame = useFrame(),
     [open, set] = useState(false);
   return (
     <>
@@ -244,11 +287,25 @@ export function CustomerQuotas({ c }: { c: CustomerAccount }) {
       </div>
       <div className="mg-panel-head">
         <h2>{m("recentLedger")}</h2>
-        {permitted && !c.disabled && (
-          <Button onClick={() => set(true)}>
-            {m(direct ? "quotaActions" : "agencyActions")}
-          </Button>
-        )}
+        <div className="mg-actions">
+          {can(data, id, "resources.view") && (
+            <button
+              type="button"
+              className="mg-link"
+              onClick={() =>
+                frame.go("resources", { org: c.id, tab: "ledger" })
+              }
+            >
+              {m("fullLedger")}
+              <ArrowRight size={14} />
+            </button>
+          )}
+          {permitted && !c.disabled && (
+            <Button onClick={() => set(true)}>
+              {m(direct ? "quotaActions" : "agencyActions")}
+            </Button>
+          )}
+        </div>
       </div>
       <Ledger customer={c.id} />
       {open && permitted && <QuotaDialog to={c.id} close={() => set(false)} />}
@@ -557,9 +614,15 @@ export function DateFilters({
     </>
   );
 }
-function Ledger({ customer }: { customer?: string }) {
+function Ledger({
+  customer,
+  initialTarget = "",
+}: {
+  customer?: string;
+  initialTarget?: string;
+}) {
   const { data, m, time, day, name, direct, org, person, id } = useQuota(),
-    [to, setTo] = useLocaleState("resources-page-to", ""),
+    [to, setTo] = useLocaleState("resources-page-to", initialTarget),
     [kind, setKind] = useLocaleState("resources-page-kind", ""),
     [action, setAction] = useLocaleState("resources-page-action", ""),
     [start, setStart] = useLocaleState("resources-page-start", ""),
@@ -583,8 +646,16 @@ function Ledger({ customer }: { customer?: string }) {
     <>
       {!customer && (
         <div className="mg-tools mc-tools">
-          <Filter label={m("target")} value={to} set={setTo}>
-            {options([...new Set(pool.map((x) => x.to))], name)}
+          <Filter searchable label={m("target")} value={to} set={setTo}>
+            {options(
+              [
+                ...new Set([
+                  ...(to && scope.includes(to) ? [to] : []),
+                  ...pool.map((x) => x.to),
+                ]),
+              ],
+              name,
+            )}
           </Filter>
           <Filter label={m("quotaKind")} value={kind} set={setKind}>
             {options(kinds, m)}

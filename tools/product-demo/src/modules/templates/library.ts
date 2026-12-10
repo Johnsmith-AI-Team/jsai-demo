@@ -39,6 +39,22 @@ export function seedMaterials(): Record<string, Material> {
       .map((k) => [k, bundledMaterial(k)]),
   );
 }
+const layerLabels: Record<string, string> = {
+  Host: "hostLayer",
+  Backdrop: "backdropLayer",
+  "Offer card": "offerPlate",
+  "Studio headline": "headlineLayer",
+  "Studio banner": "bannerLayer",
+  text: "text",
+};
+
+// Translate the built-in layer defaults for display. Packages retain their original names.
+export function layerTitle(l: VisualLayer, label: (key: string) => string) {
+  if (l.binding && l.name === l.binding.kind) return label(l.binding.kind);
+  return Object.hasOwn(layerLabels, l.name)
+    ? label(layerLabels[l.name]!)
+    : l.name;
+}
 export function component(
   field: Field | "text",
   id: string,
@@ -165,6 +181,7 @@ export const sampleProducts: Record<
 export function resolved(
   l: VisualLayer,
   product: Partial<Record<Field, string>>,
+  previewPlaceholders = false,
 ) {
   const k = l.binding?.kind;
   if (
@@ -173,9 +190,12 @@ export function resolved(
     (k && k !== "anchor" && !product[k])
   )
     return null;
-  return k && k !== "anchor"
-    ? (l.binding?.prefix ?? "") + product[k] + (l.binding?.suffix ?? "")
-    : (l.text ?? "");
+  if (!k || k === "anchor") return l.text ?? "";
+  const value =
+    previewPlaceholders && l.type === "text"
+      ? l.binding?.fallbackText || product[k]
+      : product[k];
+  return (l.binding?.prefix ?? "") + value + (l.binding?.suffix ?? "");
 }
 export const sessions = [
   {
