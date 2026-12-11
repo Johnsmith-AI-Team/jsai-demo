@@ -4,7 +4,12 @@ import { Button } from "@ai-live/ui";
 import { Dialog } from "../admin/management-ui";
 import { DesignLayer } from "../../shared/components/design-layer";
 import { localized } from "../voices/types";
-import { available, pairedVoice, partners } from "./validation";
+import {
+  availableAnchor,
+  availableVoice,
+  pairedVoice,
+  partners,
+} from "./validation";
 import { Field, Partners, Select, type UI } from "./ui";
 import type { Template } from "./types";
 export function MetadataDrawer({
@@ -20,16 +25,24 @@ export function MetadataDrawer({
   close: () => void;
   saved: (v: number) => void;
 }) {
-  const [m, set] = useState(() => structuredClone(row.meta)),
-    [lang, language] = useState("en"),
+  const [m, set] = useState(() => ({
+      ...structuredClone(row.meta),
+      internalNote: row.meta.internalNote ?? "",
+    })),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
-  const [initial] = useState(() => JSON.stringify(row.meta));
+  const [initial] = useState(() =>
+    JSON.stringify({
+      ...row.meta,
+      internalNote: row.meta.internalNote ?? "",
+    }),
+  );
   const [discard, setDiscard] = useState(false);
   const saveLock = useRef(false);
   const { t, dict } = ui;
   const dirty = JSON.stringify(m) !== initial;
   const stale = row.revision !== expected;
+  const isAllPlatforms = m.platforms.length === 0;
   function requestClose() {
     if (saveLock.current) return;
     if (dirty) setDiscard(true);
@@ -40,6 +53,14 @@ export function MetadataDrawer({
       ...m,
       [k]: m[k].includes(v) ? m[k].filter((x) => x !== v) : [...m[k], v],
     });
+  const categoryOptions = dict.categories.filter(
+    (o) =>
+      o.enabled ||
+      row.meta.categories.includes(o.code) ||
+      m.categories.includes(o.code),
+  );
+  const validAnchors = ui.data.anchors.public.filter(availableAnchor);
+  const validVoices = ui.data.voices.public.filter(availableVoice);
   return (
     <DesignLayer
       kind="drawer"
@@ -75,104 +96,196 @@ export function MetadataDrawer({
             {t("conflictError")}
           </p>
         )}
-        <Select
-          searchable
-          label={t("contentLanguage")}
-          items={[
-            ...new Set([
-              "en",
-              "zh",
-              "ja",
-              ...dict.languages.filter((o) => o.enabled).map((o) => o.code),
-              ...Object.keys(m.names),
-            ]),
-          ]}
-          value={lang}
-          set={language}
-          display={(k) =>
-            new Intl.DisplayNames(ui.locale, { type: "language" }).of(k) ?? k
-          }
-        />
-        <Field label={t("name")}>
+        <Field label={t("englishName")}>
           <input
-            value={m.names[lang] ?? ""}
+            value={m.names.en ?? ""}
             maxLength={80}
-            required={lang === "en"}
+            required
             onChange={(e) =>
-              set({ ...m, names: { ...m.names, [lang]: e.target.value } })
-            }
-          />
-        </Field>
-        <Field label={t("description")}>
-          <textarea
-            value={m.descriptions[lang] ?? ""}
-            maxLength={200}
-            onChange={(e) =>
-              set({
-                ...m,
-                descriptions: { ...m.descriptions, [lang]: e.target.value },
-              })
+              set({ ...m, names: { ...m.names, en: e.target.value } })
             }
           />
         </Field>
         {ui.data.templates.items.some(
-          (r) => r.id !== row.id && r.meta.names.en === m.names.en,
+          (r) =>
+            r.id !== row.id &&
+            (r.meta.names.en ?? "").trim().toLowerCase() ===
+              (m.names.en ?? "").trim().toLowerCase() &&
+            !!(m.names.en ?? "").trim(),
         ) && <small className="tpl-warn">{t("duplicateName")}</small>}
-        {(
-          ["platforms", "categories", "styles", "regions", "languages"] as const
-        ).map((k) => (
-          <fieldset key={k} className="tpl-checks">
-            <legend>{t(k)}</legend>
-            {(k === "platforms"
-              ? ["Shopee", "TikTok Shop"]
-              : dict[k].filter((o) => o.enabled).map((o) => o.code)
-            ).map((v) => (
-              <label key={v}>
+        <Field label={t("chineseName")}>
+          <input
+            value={m.names.zh ?? ""}
+            maxLength={80}
+            onChange={(e) =>
+              set({ ...m, names: { ...m.names, zh: e.target.value } })
+            }
+          />
+        </Field>
+        <div className="tpl-note-field">
+          <Field label={t("internalNote")}>
+            <textarea
+              rows={3}
+              value={m.internalNote}
+              maxLength={300}
+              placeholder={t("internalNotePlaceholder")}
+              onChange={(e) => set({ ...m, internalNote: e.target.value })}
+            />
+          </Field>
+          <span className="tpl-field-counter">
+            {m.internalNote.length} / 300
+          </span>
+        </div>
+        <fieldset className="tpl-platform-fieldset">
+          <legend>{t("platformMode")}</legend>
+          <div
+            className="tpl-platform-mode"
+            role="group"
+            aria-label={t("platformMode")}
+          >
+            <button
+              type="button"
+              aria-pressed={isAllPlatforms}
+              onClick={() => set({ ...m, platforms: [] })}
+            >
+              {t("allPlatforms")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!isAllPlatforms}
+              onClick={() => {
+                if (isAllPlatforms)
+                  set({ ...m, platforms: [...ui.channels] });
+              }}
+            >
+              {t("specifiedPlatforms")}
+            </button>
+          </div>
+          {isAllPlatforms ? (
+            <p className="tpl-info-tip">{t("allPlatformsHint")}</p>
+          ) : (
+            <div className="tpl-checks">
+              {ui.channels.map((p) => (
+                <label key={p}>
+                  <input
+                    type="checkbox"
+                    checked={m.platforms.includes(p)}
+                    onChange={() => toggle("platforms", p)}
+                  />
+                  {ui.channelName(p)}
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <fieldset className="tpl-checks">
+          <legend>{t("categories")}</legend>
+          {categoryOptions.map((o) => (
+            <label key={o.code}>
+              <input
+                type="checkbox"
+                checked={m.categories.includes(o.code)}
+                onChange={() => toggle("categories", o.code)}
+              />
+              {localized(o.name, ui.locale)}
+              {!o.enabled && (
+                <em className="tpl-disabled-chip">{t("disabledTag")}</em>
+              )}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="tpl-checks">
+          <legend>{t("styles")}</legend>
+          {dict.styles
+            .filter((o) => o.enabled)
+            .map((o) => (
+              <label key={o.code}>
                 <input
                   type="checkbox"
-                  checked={m[k].includes(v)}
-                  onChange={() => toggle(k, v)}
+                  checked={m.styles.includes(o.code)}
+                  onChange={() => toggle("styles", o.code)}
                 />
-                {k === "platforms" ? v : ui.option(dict[k], v)}
+                {localized(o.name, ui.locale)}
               </label>
             ))}
-          </fieldset>
-        ))}
-        {(["anchor", "voice"] as const).map((k) => {
-          const items = (
-            k === "anchor" ? ui.data.anchors.public : ui.data.voices.public
-          ).filter(available);
-          return (
-            <div key={k} className="tpl-stack">
-              <Select
-                searchable
-                label={t(k)}
-                empty={t("unset")}
-                items={items.map((o) => o.id)}
-                value={m[k]}
-                display={(id) =>
-                  localized(items.find((x) => x.id === id)!.name, ui.locale)
-                }
-                set={(v) =>
-                  set(
-                    k === "anchor"
-                      ? {
-                          ...m,
-                          anchor: v,
-                          voice: pairedVoice(ui.data, v, m.voice),
-                        }
-                      : { ...m, voice: v },
-                  )
-                }
+        </fieldset>
+        <fieldset className="tpl-checks">
+          <legend>{t("regions")}</legend>
+          {ui.countries.map((code) => (
+            <label key={code}>
+              <input
+                type="checkbox"
+                checked={m.regions.includes(code)}
+                onChange={() => toggle("regions", code)}
               />
-              {m[k] && !items.some((x) => x.id === m[k]) && (
-                <button type="button" onClick={() => set({ ...m, [k]: "" })}>
-                  {t("clearPartner", { type: t(k) })}
-                </button>
-              )}
-            </div>
-          );
-        })}
+              {ui.countryName(code)} ({code})
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="tpl-checks">
+          <legend>{t("languages")}</legend>
+          {dict.languages
+            .filter((o) => o.enabled)
+            .map((o) => (
+              <label key={o.code}>
+                <input
+                  type="checkbox"
+                  checked={m.languages.includes(o.code)}
+                  onChange={() => toggle("languages", o.code)}
+                />
+                {localized(o.name, ui.locale)}
+              </label>
+            ))}
+        </fieldset>
+        <div className="tpl-stack">
+          <Select
+            searchable
+            label={t("anchor")}
+            empty={t("unset")}
+            items={validAnchors.map((o) => o.id)}
+            value={m.anchor}
+            display={(id) => {
+              const a = validAnchors.find((x) => x.id === id);
+              if (!a) return id;
+              const framing = a.framingMeta?.framingType
+                ? " · " + ui.label(a.framingMeta.framingType)
+                : "";
+              return localized(a.name, ui.locale) + framing;
+            }}
+            set={(v) =>
+              set({
+                ...m,
+                anchor: v,
+                voice: pairedVoice(ui.data, v, m.voice),
+              })
+            }
+          />
+          <p className="tpl-note">{t("anchorFilterHint")}</p>
+          {m.anchor && !validAnchors.some((x) => x.id === m.anchor) && (
+            <button type="button" onClick={() => set({ ...m, anchor: "" })}>
+              {t("clearPartner", { type: t("anchor") })}
+            </button>
+          )}
+        </div>
+        <div className="tpl-stack">
+          <Select
+            searchable
+            label={t("voice")}
+            empty={t("unset")}
+            items={validVoices.map((o) => o.id)}
+            value={m.voice}
+            display={(id) => {
+              const v = validVoices.find((x) => x.id === id);
+              return v ? localized(v.name, ui.locale) : id;
+            }}
+            set={(v) => set({ ...m, voice: v })}
+          />
+          {m.voice && !validVoices.some((x) => x.id === m.voice) && (
+            <button type="button" onClick={() => set({ ...m, voice: "" })}>
+              {t("clearPartner", { type: t("voice") })}
+            </button>
+          )}
+        </div>
         <Partners ui={ui} meta={m} />
         {partners(ui.data, m).mismatch && (
           <p className="tpl-warn">{t("mismatch")}</p>

@@ -6,16 +6,15 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  Wand2,
 } from "lucide-react";
 import { Dialog } from "../admin/management-ui";
-import { customerChannels } from "../../shared/data/fixtures";
 import type { CustomerAccount } from "../../shared/scenario/admin-access-model";
 import { defaultLanguage } from "../voices/types";
 import { detect, matcher, type Span } from "./engine";
 import { LivePreview } from "./live-preview";
 import { permitted, visibleBans } from "./actions";
-import { decide } from "./inbound";
-import { countries } from "./validation";
+import { commentSpecificity, decide } from "./inbound";
 import { Listing, Select, LinkButton, type SafetyUI } from "./ui";
 import type { Ban, Comment } from "./data";
 function Verdict({
@@ -149,6 +148,7 @@ const scripts = [
   "这是第一代升级款。第一名可享去年的双十一优惠，加Ｖ信了解详情。",
   "Dijamin sembuh. WhatsApp kami!",
   "Sản phẩm trị dứt điểm.",
+  "Our W\u200Bh\u200Ba\u200Bt\u200Bs\u200BA\u200Bp\u200Bp offer is 100% safe, 加\u200BＶ\uFEFF信咨询.",
 ];
 export function ScriptTest({
   ui,
@@ -161,11 +161,19 @@ export function ScriptTest({
 }) {
   const { t, data, languages } = ui,
     [platform, setPlatform] = useState(
-      customer?.settings.channels[0] ?? customerChannels[0]!,
+      customer?.settings?.channels?.[0] || ui.channels[0] || "Shopee",
     ),
-    [country, setCountry] = useState(customer?.country ?? countries[0]!),
+    [country, setCountry] = useState(
+      customer?.countries?.[0] ||
+        customer?.country ||
+        ui.countries[0] ||
+        "SG",
+    ),
     [language, setLanguage] = useState(
-      defaultLanguage(data.voices, customer?.lang ?? "en"),
+      defaultLanguage(
+        data.voices,
+        customer?.langs?.[0] || customer?.lang || "en",
+      ),
     ),
     [org, setOrg] = useState(customer?.id ?? ""),
     [text, setText] = useState(""),
@@ -198,6 +206,16 @@ export function ScriptTest({
         .filter(Boolean)
         .join(" · "),
     })) ?? [];
+  const replaceableCount = result
+    ? result.highlights.filter(
+        (h) => !h.has_regex_hit && !!h.suggested_replacement,
+      ).length
+    : 0;
+  function applyAllReplacements() {
+    if (!result || !replaceableCount) return;
+    setText(result.preview);
+    ui.notify(t("appliedBatchReplace", { n: replaceableCount }));
+  }
   return (
     <Dialog
       drawer
@@ -222,14 +240,15 @@ export function ScriptTest({
         <div className="sf-grid">
           <Select
             label={t("platform")}
-            items={customerChannels}
+            items={ui.channels}
+            name={ui.channelName}
             value={platform}
             set={setPlatform}
           />
           <Select
             searchable
             label={t("country")}
-            items={countries}
+            items={ui.countries}
             name={ui.countryName}
             value={country}
             set={setCountry}
@@ -283,17 +302,25 @@ export function ScriptTest({
             onClick={() => {
               setText(sample);
               if (!customer) {
-                const locale = ["en", "zh", "id", "vi"][i]!;
+                const locale = ["en", "zh", "id", "vi", "en"][i]!;
                 const enabled = languages.find(
                   (v) => v.split("-")[0] === locale,
                 );
                 if (enabled) setLanguage(enabled);
-                setCountry(["SG", "SG", "ID", "VN"][i]!);
+                setCountry(["SG", "SG", "ID", "VN", "SG"][i]!);
                 setPlatform(i === 2 ? "TikTok" : "Shopee");
               }
             }}
           >
-            {t(["sampleEn", "sampleZh", "sampleId", "sampleVi"][i]!)}
+            {t(
+              [
+                "sampleEn",
+                "sampleZh",
+                "sampleId",
+                "sampleVi",
+                "sampleZeroWidth",
+              ][i]!,
+            )}
           </LinkButton>
         ))}
       </div>
@@ -332,20 +359,46 @@ export function ScriptTest({
             ]}
           />
           {customer ? (
-            result.highlights.map((h) => (
-              <p key={h.start}>
-                <b>{h.matched_text}</b> ·{" "}
-                {t(
-                  h.primary_source_type === "platform"
-                    ? "platformWord"
-                    : "org_banned",
-                )}{" "}
-                · {t(h.risk_category)} · {h.suggested_replacement || "—"}
-              </p>
-            ))
+            <>
+              {result.highlights.map((h) => (
+                <p key={h.start}>
+                  <b>{h.matched_text}</b> ·{" "}
+                  {t(
+                    h.primary_source_type === "platform"
+                      ? "platformWord"
+                      : "org_banned",
+                  )}{" "}
+                  · {t(h.risk_category)} · {h.suggested_replacement || "—"}
+                </p>
+              ))}
+              {replaceableCount > 0 && (
+                <div className="sf-batch-replace-bar">
+                  <button
+                    type="button"
+                    className="sf-batch-replace-btn"
+                    onClick={applyAllReplacements}
+                  >
+                    <Wand2 size={14} aria-hidden="true" />
+                    {t("applyAllReplace", { n: replaceableCount })}
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <>
-              <h3>{t("preview")}</h3>
+              <div className="sf-preview-head">
+                <h3>{t("preview")}</h3>
+                {replaceableCount > 0 && (
+                  <button
+                    type="button"
+                    className="sf-batch-replace-btn"
+                    onClick={applyAllReplacements}
+                  >
+                    <Wand2 size={14} aria-hidden="true" />
+                    {t("applyAllReplace", { n: replaceableCount })}
+                  </button>
+                )}
+              </div>
               <p className="sf-script">{result.preview}</p>
               {result.highlights.some((h) => h.partial_replacement) && (
                 <small>{t("mixedOverlap")}</small>
@@ -429,7 +482,7 @@ export function CommentTest({
   const rule =
     initialRule && data.safety.comments.find((r) => r.id === initialRule.id);
   const [text, set] = useState(initialRule?.text ?? ""),
-    [platform, setPlatform] = useState(customerChannels[0]!),
+    [platform, setPlatform] = useState(ui.channels[0] ?? "Shopee"),
     [language, setLang] = useState(ui.languages[0] ?? ""),
     { ran, run, output } = useTestRun(),
     [org, setOrg] = useState(""),
@@ -471,15 +524,19 @@ export function CommentTest({
   const nextRule = result && result.matches[1]?.rule;
   const winner = result && result.winner;
   const reason =
-    winner &&
-    nextRule &&
-    (winner.priority !== nextRule.priority
-      ? "winnerPriority"
-      : winner.auto !== nextRule.auto
+    winner && nextRule
+      ? winner.auto !== nextRule.auto
         ? "winnerTie"
-        : winner.updated !== nextRule.updated
-          ? "winnerRecent"
-          : undefined);
+        : winner.auto &&
+            (winner.scope !== nextRule.scope ||
+              winner.duration !== nextRule.duration)
+          ? "winnerSeverity"
+          : commentSpecificity(winner) !== commentSpecificity(nextRule)
+            ? "winnerSpecific"
+            : winner.updated !== nextRule.updated
+              ? "winnerRecent"
+              : undefined
+      : undefined;
   return (
     <Dialog
       drawer
@@ -507,8 +564,7 @@ export function CommentTest({
           <code>{rule.text}</code>
           <small>
             {t(rule.mode)} · {rule.platforms.join(" · ") || t("allPlatforms")} ·{" "}
-            {rule.language ? ui.langName(rule.language) : t("allLanguages")} ·{" "}
-            {t("priority")} {rule.priority}
+            {rule.language ? ui.langName(rule.language) : t("allLanguages")}
           </small>
           <small>
             {t(rule.auto ? "autoBan" : "filterOnly")}
@@ -529,7 +585,8 @@ export function CommentTest({
               label={t("platform")}
               value={platform}
               set={setPlatform}
-              items={customerChannels}
+              items={ui.channels}
+              name={ui.channelName}
             />
             <Select
               searchable
@@ -595,9 +652,17 @@ export function CommentTest({
       </label>
       <div className="sf-samples">
         <span>{t("examplesLabel")}</span>
-        {["ＷｈａｔｓＡｐｐ", "加Ｖ信", "fake refund"].map((v) => (
-          <LinkButton key={v} onClick={() => set(v)}>
-            {v}
+        {[
+          { label: "ＷｈａｔｓＡｐｐ", value: "ＷｈａｔｓＡｐｐ" },
+          { label: "加Ｖ信", value: "加Ｖ信" },
+          { label: "fake refund", value: "fake refund" },
+          {
+            label: t("sampleZeroWidth"),
+            value: "W\u200Bh\u200Ba\u200Bt\u200Bs\u200BA\u200Bp\u200Bp",
+          },
+        ].map((item) => (
+          <LinkButton key={item.label} onClick={() => set(item.value)}>
+            {item.label}
           </LinkButton>
         ))}
       </div>
@@ -642,7 +707,7 @@ export function CommentTest({
                 {t("banPrecedence")} · {t(result.ban.scope)}
               </p>
             )}
-            {reason && winner && <p>{t(reason, { n: winner.priority })}</p>}
+            {reason && winner && <p>{t(reason)}</p>}
           </div>
           {result.winner && permitted(data, ui.id, "safety.ban_manage") && (
             <button
@@ -681,8 +746,9 @@ export function CommentTest({
           )}
           {result.matches.map(({ rule: r, spans }, i) => (
             <div key={r.id}>
-              <strong>{r.name}</strong> · {r.priority} ·{" "}
-              {t(r.auto ? "autoBan" : "filterOnly")}{" "}
+              <strong>{r.name}</strong> ·{" "}
+              {t(r.auto ? "autoBan" : "filterOnly")}
+              {r.auto && ` (${t(r.scope)} · ${t(r.duration)})`}{" "}
               {i === 0 && <b>{t("winner")}</b>}
               <MarkedText text={text} spans={spans} />
             </div>

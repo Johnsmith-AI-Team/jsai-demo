@@ -145,4 +145,42 @@ describe("offline ZIP and JSON packages", () => {
       expect.arrayContaining(["unsafe", "missingAsset", "geometry"]),
     );
   });
+  it("rejects null or empty textStyle.backgroundColor, accepts transparent, and normalizes legacy pose & TikTok Shop", async () => {
+    const db = seedTemplates(),
+      r = db.items[0]!,
+      doc = structuredClone(r.online!.document);
+    Object.assign(doc.globalLayers[2]!.textStyle!, { backgroundColor: null });
+    const nullBg = await parsePackage(
+      new Blob([JSON.stringify({ meta: r.meta, document: doc })]),
+      "null-bg.json",
+      db.materials,
+    );
+    expect(nullBg.payload).toBeUndefined();
+    expect(nullBg.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "contract" })]),
+    );
+
+    doc.globalLayers[2]!.textStyle!.backgroundColor = "transparent";
+    const { internalNote: _ignored, ...legacyMeta } = r.meta;
+    void _ignored;
+    const legacy = await parsePackage(
+      new Blob([
+        JSON.stringify({
+          meta: {
+            ...legacyMeta,
+            pose: "desk",
+            platforms: ["TikTok Shop"],
+            internal_note: "Legacy note",
+          },
+          document: doc,
+        }),
+      ]),
+      "legacy.json",
+      db.materials,
+    );
+    expect(legacy.errors).toEqual([]);
+    expect(legacy.payload?.version.pose).toBe("half_body");
+    expect(legacy.payload?.meta?.platforms).toEqual(["TikTok"]);
+    expect(legacy.payload?.meta?.internalNote).toBe("Legacy note");
+  });
 });

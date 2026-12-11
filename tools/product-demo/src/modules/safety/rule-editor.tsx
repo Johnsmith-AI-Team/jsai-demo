@@ -1,13 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { customerChannels } from "../../shared/data/fixtures";
 import { Dialog } from "../admin/management-ui";
 import { Checks } from "../admin/controls";
 import { categories, type Rule } from "./data";
 import { regexError, termError } from "./engine";
 import { durations } from "./inbound";
-import { countries } from "./validation";
 import { LinkButton, Select, type SafetyUI } from "./ui";
 function ScopePicker({
   ui,
@@ -166,11 +164,13 @@ export function RuleFields({
           ))}
         </div>
       </fieldset>
-      {r.mode === "regex" && (
+      {r.mode === "regex" ? (
         <>
           <small>{t("regexHint")}</small>
           {patternIssue && <p className="mg-error">{t(patternIssue)}</p>}
         </>
+      ) : (
+        <small className="sf-hint-inline">{t("widthHint")}</small>
       )}
       <section className="sf-form-section">
         <header>
@@ -182,7 +182,10 @@ export function RuleFields({
             ui={ui}
             label={t("platform")}
             all={t("allPlatforms")}
-            items={customerChannels.map((id) => ({ id, name: id }))}
+            items={ui.channels.map((id) => ({
+              id,
+              name: ui.channelName(id),
+            }))}
             selected={r.platforms}
             change={(platforms) => update({ platforms })}
           />
@@ -191,7 +194,10 @@ export function RuleFields({
               ui={ui}
               label={t("country")}
               all={t("allCountries")}
-              items={countries.map((id) => ({ id, name: countryName(id) }))}
+              items={ui.countries.map((id) => ({
+                id,
+                name: countryName(id),
+              }))}
               selected={r.countries}
               change={(countries) => update({ countries })}
             />
@@ -237,6 +243,7 @@ export function RuleFields({
               set({ ...r, category: category as typeof r.category })
             }
           />
+          <small className="sf-hint-inline">{t("fixedCategoriesHint")}</small>
           {!batch && (
             <label>
               {t("replacement")}
@@ -253,26 +260,14 @@ export function RuleFields({
           <small>
             {t("languageHint")} {t("widthHint")}
           </small>
-          <div className="sf-grid">
-            <Select
-              label={t("action")}
-              items={["filterOnly", "autoBan"]}
-              name={t}
-              value={r.auto ? "autoBan" : "filterOnly"}
-              set={(v) => update({ auto: v === "autoBan" })}
-            />
-            <label>
-              {t("priority")}
-              <input
-                required
-                type="number"
-                min={1}
-                max={999}
-                value={r.priority || ""}
-                onChange={(e) => update({ priority: Number(e.target.value) })}
-              />
-            </label>
-          </div>
+          <Select
+            label={t("action")}
+            items={["filterOnly", "autoBan"]}
+            name={t}
+            value={r.auto ? "autoBan" : "filterOnly"}
+            set={(v) => update({ auto: v === "autoBan" })}
+          />
+          <small className="sf-hint-inline">{t("arbitrationHint")}</small>
           {r.auto && (
             <div className="sf-grid">
               <Select

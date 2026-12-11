@@ -1,9 +1,13 @@
-import { customerChannels, customerMarkets } from "../../shared/data/fixtures";
-import type { AccessData } from "../../shared/scenario/admin-access-model";
+import {
+  allChannelIds,
+  baseIsoCountries,
+  systemCountries,
+  type AccessData,
+} from "../../shared/scenario/admin-access-model";
 import { categories, type OrgWord, type Rule } from "./data";
 import { matcher, normalize, regexError, termError } from "./engine";
 import { durations } from "./inbound";
-export const countries = [...new Set<string>(customerMarkets.map((r) => r[0]))];
+export const countries = [...baseIsoCountries];
 export function codes(values: string[]) {
   return [
     ...new Set(values.map((v) => v.trim().toLowerCase()).filter(Boolean)),
@@ -16,15 +20,21 @@ function canonicalCodes(values: string[], allowed: string[]) {
 }
 export function canonicalRule(s: AccessData, rule: Rule): Rule {
   const language = rule.language.trim();
+  const allowedChannels = allChannelIds(s);
+  const allowedCountries = systemCountries(s);
   const dims = {
-    platforms: canonicalCodes(rule.platforms, customerChannels),
+    platforms: canonicalCodes(rule.platforms, allowedChannels),
     language:
       s.voices.languages.find(
         (l) => l.code.toLowerCase() === language.toLowerCase(),
       )?.code ?? language,
   };
   return rule.kind === "word"
-    ? { ...rule, ...dims, countries: canonicalCodes(rule.countries, countries) }
+    ? {
+        ...rule,
+        ...dims,
+        countries: canonicalCodes(rule.countries, allowedCountries),
+      }
     : { ...rule, ...dims };
 }
 export function ruleKey(r: Rule) {
@@ -47,7 +57,7 @@ export function ruleError(s: AccessData, r: Rule, previous?: Rule) {
           ? "lengthRegex"
           : "";
   if (issue) return issue;
-  if (r.platforms.some((p) => !customerChannels.includes(p)))
+  if (r.platforms.some((p) => !allChannelIds(s).includes(p)))
     return "badPlatform";
   if (
     r.language &&
@@ -62,7 +72,8 @@ export function ruleError(s: AccessData, r: Rule, previous?: Rule) {
       !categories.some((c) => c === r.category)
     )
       return "badCategory";
-    if (r.countries.some((c) => !countries.includes(c))) return "badCountry";
+    if (r.countries.some((c) => !systemCountries(s).includes(c)))
+      return "badCountry";
     if (
       r.replacement.length > 100 ||
       (r.replacement && matcher(r.replacement)(r.text, r.mode).length)
@@ -75,8 +86,6 @@ export function ruleError(s: AccessData, r: Rule, previous?: Rule) {
       r.name.length > 60
     )
       return "badName";
-    if (!Number.isInteger(r.priority) || r.priority < 1 || r.priority > 999)
-      return "badPriority";
     if (
       r.auto &&
       (!["organization", "room"].includes(r.scope) ||

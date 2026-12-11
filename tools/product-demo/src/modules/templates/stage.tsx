@@ -30,6 +30,13 @@ type Props = {
   sim: Simulation;
   playing: boolean;
   zone: SafeZone;
+  personBbox?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    label: string;
+  } | null;
   ids: string[];
   select: (ids: string[]) => void;
   edit?: (d: VisualTemplateDocument) => void;
@@ -72,6 +79,7 @@ export function Stage({
   assets,
   sim,
   zone,
+  personBbox,
   ids,
   select,
   edit,
@@ -322,6 +330,26 @@ export function Stage({
           .filter((l) => l.isAnchorSlot && l.visible)
           .map((l) => (
             <div key={l.id} className="tpl-host-outline" style={boxStyle(l)} />
+          ))}
+      {!clean &&
+        sim.host !== "hidden" &&
+        personBbox &&
+        shown.globalLayers
+          .filter((l) => l.isAnchorSlot && l.visible)
+          .map((l) => (
+            <div
+              key={l.id + "-bbox"}
+              aria-hidden="true"
+              className="tpl-person-bbox"
+              style={boxStyle({
+                left: l.left + personBbox.x * l.width,
+                top: l.top + personBbox.y * l.height,
+                width: personBbox.w * l.width,
+                height: personBbox.h * l.height,
+              })}
+            >
+              <span>{personBbox.label}</span>
+            </div>
           ))}
       {!clean &&
         visible

@@ -4,10 +4,15 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@ai-live/ui";
 import { Download, ShieldCheck, UserRoundX } from "lucide-react";
 import { useFrame } from "../../shared/components/frame-context";
-import { customerChannels } from "../../shared/data/fixtures";
 import { MotionRail } from "../admin/controls";
 import { Dialog, ManagementPage, SearchField } from "../admin/management-ui";
-import { canChangeBan, history, permitted, visibleBans } from "./actions";
+import {
+  banSource,
+  canChangeBan,
+  history,
+  permitted,
+  visibleBans,
+} from "./actions";
 import { banStatus, conflict, durations, expiry, sameViewer } from "./inbound";
 import type { Ban, Duration, Scope } from "./data";
 import { csv, download } from "./files";
@@ -49,9 +54,12 @@ function BanEditor({
     customers = ui.customers.filter((c) => !c.disabled && !c.voided);
   const scopes = [
     ...(permitted(data, id, "safety.ban_manage") && customers.length
-      ? ["organization", "room"]
+      ? ["organization"]
       : []),
     ...(permitted(data, id, "safety.global_ban") ? ["global"] : []),
+    ...(permitted(data, id, "safety.ban_manage") && customers.length
+      ? ["room"]
+      : []),
   ];
   const [b, set] = useState<Ban>(() =>
       original ? { ...original } : { ...blank(), scope: scopes[0] as Scope },
@@ -113,12 +121,14 @@ function BanEditor({
         <header>
           <h3>{t("viewerIdentity")}</h3>
         </header>
-        <div className="sf-grid">
+        {!original && <p className="sf-hint-banner">{t("banScopeHint")}</p>}
+      <div className="sf-grid">
           <Select
             label={t("platform")}
             value={b.platform}
             set={(platform) => update({ platform })}
-            items={customerChannels}
+            items={ui.channels}
+            name={ui.channelName}
             empty={t("choose")}
             disabled={!!original}
           />
@@ -143,6 +153,7 @@ function BanEditor({
           />
         </label>
       </section>
+      {!original && <p className="sf-hint-banner">{t("banScopeHint")}</p>}
       <div className="sf-grid">
         <Select
           label={t("scopeBan")}
@@ -223,7 +234,7 @@ function BanEditor({
             {existing.expires ? local(existing.expires) : t(existing.duration)}
           </p>
           <p>
-            {t(existing.ruleId ? "automatic" : "manual")} · {existing.reason}
+            {t(banSource(existing))} · {existing.reason}
           </p>
         </section>
       )}
@@ -266,7 +277,7 @@ function BanList({ ruleId }: { ruleId: string }) {
       (!f.platform || b.platform === f.platform) &&
       (!f.scopeBan || b.scope === f.scopeBan) &&
       (!f.organization || b.org === f.organization) &&
-      (!f.source || (f.source === "automatic") === !!b.ruleId) &&
+      (!f.source || banSource(b) === f.source) &&
       (!f.trigger || f.trigger === b.ruleId) &&
       (!f.duration || f.duration === b.duration) &&
       [b.viewer, b.nickname, b.reason, b.evidence]
@@ -365,7 +376,7 @@ function BanList({ ruleId }: { ruleId: string }) {
               {t("manualBan")}
             </Button>
           )}
-          {ui.exportable && (
+          {ui.canExportBans && (
             <Button
               variant="outline"
               onClick={async () => {
@@ -482,7 +493,7 @@ function BanList({ ruleId }: { ruleId: string }) {
                   : k === "trigger"
                     ? ruleName(v)
                     : k === "platform"
-                      ? v
+                      ? ui.channelName(v)
                       : t(v),
             }))}
           reset={() => {
@@ -491,14 +502,14 @@ function BanList({ ruleId }: { ruleId: string }) {
             select([]);
           }}
         >
-          {facet("platform", customerChannels, (v) => v)}
-          {facet("scopeBan", ["room", "organization", "global"])}
+          {facet("platform", ui.channels, ui.channelName)}
+          {facet("scopeBan", ["organization", "global", "room"])}
           {facet(
             "organization",
             ui.customers.map((c) => c.id),
             customerName,
           )}
-          {facet("source", ["manual", "automatic"])}
+          {facet("source", ["manual", "automatic", "live_monitor"])}
           {facet(
             "trigger",
             data.safety.comments
@@ -535,7 +546,7 @@ function BanList({ ruleId }: { ruleId: string }) {
               <div key="viewer" className="sf-cell">
                 <strong>{b.viewer}</strong>
                 <small>
-                  {b.platform} · {b.nickname || "—"}
+                  {ui.channelName(b.platform)} · {b.nickname || "—"}
                 </small>
               </div>,
               <div key="scope" className="sf-cell">
@@ -555,7 +566,7 @@ function BanList({ ruleId }: { ruleId: string }) {
               </div>,
               <div key="source" className="sf-cell">
                 <span>
-                  {t(b.ruleId ? "automatic" : "manual")} · {ruleLink(b)}
+                  {t(banSource(b))} · {ruleLink(b)}
                 </span>
                 <small>{b.reason}</small>
               </div>,
@@ -636,7 +647,8 @@ function BanList({ ruleId }: { ruleId: string }) {
       {details && (
         <Dialog drawer title={t("details")} close={close}>
           <strong>
-            {details.platform} · {details.viewer} {details.nickname}
+            {ui.channelName(details.platform)} · {details.viewer}{" "}
+            {details.nickname}
           </strong>
           <dl className="mg-facts">
             {Object.entries({
@@ -653,7 +665,11 @@ function BanList({ ruleId }: { ruleId: string }) {
                 ? local(details.expires)
                 : t(details.duration),
               state: t(banStatus(data.safety, details, now)),
-              source: ruleLink(details),
+              source: (
+                <>
+                  {t(banSource(details))} · {ruleLink(details)}
+                </>
+              ),
               banReason: details.reason,
               evidence: details.evidence || "—",
               ...(details.release

@@ -186,7 +186,7 @@ export function ExtractDialog({
         {s && snap && (
           <>
             <b>
-              {s.name} · {s.platform} · {s.ratio}
+              {s.name} · {ui.channelName(s.platform)} · {s.ratio}
             </b>
             <p>
               {t("extractCounts", {
@@ -464,6 +464,9 @@ export function Preview({
           <strong className="tpl-preview-name">
             {row.meta.names.en || row.code}
           </strong>
+          {row.meta.names.zh && (
+            <span className="tpl-note">{row.meta.names.zh}</span>
+          )}
           <small>
             {row.code} · {v.pose && ui.label(v.pose)}
           </small>
@@ -480,22 +483,25 @@ export function Preview({
             }}
             display={ui.label}
           />
-          {(row.meta.descriptions[ui.locale.split("-")[0]!] ||
-            row.meta.descriptions.en) && (
-            <p>
-              {row.meta.descriptions[ui.locale.split("-")[0]!] ||
-                row.meta.descriptions.en}
-            </p>
+          {row.meta.internalNote?.trim() && (
+            <div className="tpl-internal-note">
+              <small>{t("internalNote")}</small>
+              <p>{row.meta.internalNote}</p>
+            </div>
           )}
           <dl className="mg-facts">
             {Object.entries({
-              platforms: row.meta.platforms.join(" / "),
+              platforms: ui.formatPlatforms(row.meta.platforms),
               ...Object.fromEntries(
                 (["categories", "styles", "regions", "languages"] as const).map(
                   (k) => [
                     k,
                     row.meta[k]
-                      .map((v) => ui.option(ui.dict[k], v))
+                      .map((val) =>
+                        k === "regions"
+                          ? ui.countryName(val)
+                          : ui.option(ui.dict[k], val),
+                      )
                       .join(" · "),
                   ],
                 ),

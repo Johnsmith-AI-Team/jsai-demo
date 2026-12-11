@@ -5,7 +5,12 @@ import { useLocale, useTranslations } from "@ai-live/i18n/react";
 import { ChevronDown, Ellipsis, SlidersHorizontal, X } from "lucide-react";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { useAccess } from "../../shared/scenario/admin-access-store";
-import { scopeIds } from "../../shared/scenario/admin-access-model";
+import {
+  channelLabel,
+  enabledChannelIds,
+  scopeIds,
+  systemCountries,
+} from "../../shared/scenario/admin-access-model";
 import { localized } from "../voices/types";
 import { DataTable } from "../admin/management-ui";
 import { permitted, type Command, type Outcome } from "./actions";
@@ -52,6 +57,10 @@ export function useSafety() {
     return result;
   }
   const ids = scopeIds(data, id);
+  const channels = enabledChannelIds(data);
+  const channelName = (code: string) => channelLabel(data, code);
+  const countries = systemCountries(data);
+  const manage = permitted(data, id, "safety.rules_manage");
   return {
     data,
     id,
@@ -63,12 +72,18 @@ export function useSafety() {
     countryName,
     langName,
     actorName,
+    channels,
+    channelName,
+    countries,
     customers: data.customers.filter((c) => ids.includes(c.id)),
     languages: data.voices.languages
       .filter((l) => l.enabled)
       .map((l) => l.code),
-    manage: permitted(data, id, "safety.rules_manage"),
-    exportable: permitted(data, id, "safety.export"),
+    manage,
+    canExportRules: manage,
+    canExportBans:
+      permitted(data, id, "safety.ban_manage") ||
+      permitted(data, id, "safety.global_ban"),
   };
 }
 export type SafetyUI = ReturnType<typeof useSafety>;

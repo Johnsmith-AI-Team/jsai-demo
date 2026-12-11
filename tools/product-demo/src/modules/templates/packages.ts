@@ -8,6 +8,8 @@ import {
   officialFont,
   layers,
   metadata,
+  normalizeFraming,
+  normalizePlatformCode,
   ref,
   type Material,
   type Metadata,
@@ -34,9 +36,11 @@ export async function encodePackage(
   guide?: string,
 ) {
   const document = structuredClone(v.document),
+    framing = normalizeFraming(v.pose),
     info = {
       ...structuredClone(meta),
-      pose: v.pose,
+      framing_type: framing,
+      pose: framing,
       origin,
       cover: v.cover,
       preview: v.preview,
@@ -98,8 +102,16 @@ function readMeta(raw: Record<string, unknown>): Metadata {
     if (raw[k] !== undefined) {
       if (!Array.isArray(raw[k]) || !raw[k].every((s) => typeof s === "string"))
         throw Error("contract");
-      m[k] = raw[k];
+      m[k] =
+        k === "platforms"
+          ? [...new Set(raw[k].map(normalizePlatformCode))]
+          : raw[k];
     }
+  }
+  const note = raw.internalNote ?? raw.internal_note;
+  if (note !== undefined) {
+    if (typeof note !== "string" || note.length > 300) throw Error("contract");
+    m.internalNote = note;
   }
   for (const k of ["anchor", "voice", "interaction", "badge"] as const)
     if (typeof raw[k] === "string") m[k] = raw[k];
@@ -157,9 +169,7 @@ export async function parsePackage(
       document: doc,
       cover: "",
       preview: "",
-      pose: ["universal", "close", "desk", "standing"].includes(raw.pose)
-        ? raw.pose
-        : "universal",
+      pose: normalizeFraming(raw.framing_type ?? raw.pose),
     };
     async function asset(
       path: unknown,

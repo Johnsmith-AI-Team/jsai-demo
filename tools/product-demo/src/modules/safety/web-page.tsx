@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@ai-live/ui";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpenCheck,
   CheckCheck,
@@ -18,7 +19,7 @@ import type { Workspace } from "../voices/types";
 import { MotionRail } from "../admin/controls";
 import { Dialog, SearchField } from "../admin/management-ui";
 import type { OrgWord } from "./data";
-import { normalize } from "./engine";
+import { normalize, termError } from "./engine";
 import { orgError, pasteLine } from "./validation";
 import { LinkButton, useSafety } from "./ui";
 import { ScriptTest } from "./simulators";
@@ -43,8 +44,17 @@ function WorkspaceWords({ w }: { w: Workspace }) {
     [original, setOriginal] = useState<OrgWord>(),
     [editing, edit] = useState<OrgWord>(),
     [lines, paste] = useState(""),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [confirmSingle, setConfirmSingle] = useState(false);
   const { term, detail, q } = drafts[kind];
+  const isSingleNonLatin = (input: string) => {
+    const trimmed = input.trim().normalize("NFC");
+    return (
+      !termError(input) &&
+      [...trimmed].length === 1 &&
+      /[^\x00-\x7F]/u.test(trimmed)
+    );
+  };
   const changeDraft = (patch: Partial<typeof drafts.banned>) =>
     setDrafts((previous) => ({
       ...previous,
@@ -95,6 +105,7 @@ function WorkspaceWords({ w }: { w: Workspace }) {
       }
       if (operation === "add") {
         changeDraft({ term: "", detail: "", q: "" });
+        setConfirmSingle(false);
         termField.current?.focus();
       }
       close();
@@ -151,7 +162,10 @@ function WorkspaceWords({ w }: { w: Workspace }) {
       </header>
       <p className="sf-notice sf-workspace-notice">
         <BookOpenCheck size={18} />
-        {t("workspaceHint")}
+        <span>
+          {t("workspaceHint")}
+          <small className="sf-audit-hint">{t("orgAuditBoundaryHint")}</small>
+        </span>
       </p>
       <section className="mg-panel sf-panel">
         <MotionRail className="mc-tabs" value={kind} label={t("word-rules")}>
@@ -162,6 +176,7 @@ function WorkspaceWords({ w }: { w: Workspace }) {
               onClick={() => {
                 tab(k);
                 fail("");
+                setConfirmSingle(false);
               }}
             >
               {k === "banned" ? (
@@ -190,8 +205,16 @@ function WorkspaceWords({ w }: { w: Workspace }) {
               className="sf-inline"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!composing.current && !inlineError)
-                  void submit("add", [entry(term, detail)]);
+                if (composing.current || inlineError) return;
+                if (
+                  kind === "banned" &&
+                  isSingleNonLatin(term) &&
+                  !confirmSingle
+                ) {
+                  setConfirmSingle(true);
+                  return;
+                }
+                void submit("add", [entry(term, detail)]);
               }}
               onCompositionStart={() => {
                 composing.current = true;
@@ -223,6 +246,7 @@ function WorkspaceWords({ w }: { w: Workspace }) {
                   value={term}
                   onChange={(e) => {
                     changeDraft({ term: e.target.value });
+                    setConfirmSingle(false);
                     fail("");
                   }}
                 />
@@ -262,6 +286,19 @@ function WorkspaceWords({ w }: { w: Workspace }) {
                 </Button>
               </div>
             </form>
+            {confirmSingle && !inlineError && !modal && (
+              <div className="sf-single-char-confirm" role="alert">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>{t("oneChar")}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void submit("add", [entry(term, detail)])}
+                >
+                  {t("singleCharConfirmBtn")}
+                </Button>
+              </div>
+            )}
             {(inlineError || error) && !modal && (
               <p className="mg-error" role="alert" id="sf-entry-error">
                 {inlineError || error}

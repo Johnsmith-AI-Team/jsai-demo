@@ -5,10 +5,15 @@ import { Upload, UsersRound, ImageOff } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations, useLocale } from "@ai-live/i18n/react";
 import { useAccess } from "../../shared/scenario/admin-access-store";
+import {
+  channelLabel,
+  enabledChannelIds,
+  systemCountries,
+} from "../../shared/scenario/admin-access-model";
 import { useScenario } from "../../shared/scenario/scenario-context";
 import { localized, type Option } from "../voices/types";
 import { previewTrack, QuickPlay } from "../voices/audio-ui";
-import { available, partners } from "./validation";
+import { availableAnchor, availableVoice, partners } from "./validation";
 import { permitted, type Command } from "./actions";
 import { commitTemplate } from "./store";
 import { dataUrl, materialBlob } from "./media";
@@ -31,6 +36,22 @@ export function useTemplates() {
     const o = items.find((x) => x.code === code);
     return o ? localized(o.name, locale) : code;
   };
+  const channels = enabledChannelIds(data);
+  const channelName = (code: string) => channelLabel(data, code);
+  const countries = systemCountries(data);
+  const countryName = (code: string) => {
+    const o = dict.regions.find((x) => x.code === code);
+    if (o) return localized(o.name, locale);
+    try {
+      return (
+        new Intl.DisplayNames(locale, { type: "region" }).of(code) ?? code
+      );
+    } catch {
+      return code;
+    }
+  };
+  const formatPlatforms = (list: string[]) =>
+    list.length ? list.map(channelName).join(" / ") : t("allPlatforms");
   async function run(command: Command, files?: Map<string, Blob>) {
     const r = await commitTemplate(id, command, files);
     notify(
@@ -48,6 +69,11 @@ export function useTemplates() {
     label,
     dict,
     option,
+    channels,
+    channelName,
+    countries,
+    countryName,
+    formatPlatforms,
     run,
     notify,
     manage: permitted(data, id, true),
@@ -241,7 +267,7 @@ export function Partners({
       {!compact && meta.interaction && (
         <small>{ui.label(meta.interaction)}</small>
       )}
-      {voice && available(voice) && (
+      {voice && availableVoice(voice) && (
         <QuickPlay
           track={previewTrack(
             voice,
@@ -255,8 +281,8 @@ export function Partners({
         <small className="tpl-warn">
           {ui.t("invalidPartner")} ·{" "}
           {[
-            meta.anchor && !available(anchor) ? ui.t("anchor") : "",
-            meta.voice && !available(voice) ? ui.t("voice") : "",
+            meta.anchor && !availableAnchor(anchor) ? ui.t("anchor") : "",
+            meta.voice && !availableVoice(voice) ? ui.t("voice") : "",
           ]
             .filter(Boolean)
             .join(" / ")}

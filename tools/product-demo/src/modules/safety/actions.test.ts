@@ -10,6 +10,7 @@ import {
   canChangeBan,
   history,
   permitted,
+  upsertAutoBan,
   visibleBans,
   type Command,
 } from "./actions";
@@ -181,21 +182,20 @@ describe("rules and imports", () => {
   });
 });
 describe("permissions, viewer bans and audit", () => {
-  it("enforces all five permissions on routes and transactions", () => {
+  it("enforces the four safety permissions on routes, exports and transactions", () => {
     const s = setup(),
       keys = [
         "safety.view",
         "safety.rules_manage",
         "safety.ban_manage",
         "safety.global_ban",
-        "safety.export",
       ] as const;
     for (const [id, expected] of [
-      [root, "11111"],
-      ["platform-manager", "11100"],
-      ["platform-reviewer", "11100"],
-      [operator, "10100"],
-      ["agency-manager", "00000"],
+      [root, "1111"],
+      ["platform-manager", "1110"],
+      ["platform-reviewer", "1110"],
+      [operator, "1010"],
+      ["agency-manager", "0000"],
     ] as const)
       expect(keys.map((k) => Number(permitted(s, id, k))).join("")).toBe(
         expected,
@@ -209,9 +209,94 @@ describe("permissions, viewer bans and audit", () => {
       "denied",
     );
     expect(s.log[0]?.result).toBe("refused");
+    // Export follows resource management permission: ban_manage exports bans, rules_manage exports rules
+    expect(
+      run(s, { type: "export", subject: "bans", ids: [] }, operator).error,
+    ).toBeUndefined();
+    expect(
+      run(s, { type: "export", subject: "words", ids: [] }, operator).error,
+    ).toBe("denied");
+    expect(
+      run(s, { type: "export", subject: "words", ids: [] }, "platform-reviewer")
+        .error,
+    ).toBeUndefined();
+    s.people.find((p) => p.id === operator)!.role = "readonly";
     expect(
       run(s, { type: "export", subject: "bans", ids: [] }, operator).error,
     ).toBe("denied");
+  });
+  it("keeps customer self-edits out of platform admin audit logs, supports ISO GB/JP/CN countries, and merges concurrent auto-bans", () => {
+    const s = setup();
+    const memberEmail = s.customers.find((c) => c.id === "C-001")!.members[0]!
+      .email;
+    const beforeLogCount = s.log.length;
+    const selfEdit = run(
+      s,
+      {
+        type: "orgWords",
+        w: { org: "C-001", source: "member", email: memberEmail },
+        operation: "add",
+        rows: [
+          {
+            id: "",
+            org: "C-001",
+            kind: "banned",
+            text: "self edited phrase",
+            detail: "safe phrase",
+          },
+        ],
+      },
+      memberEmail,
+    );
+    expect(selfEdit).toEqual({ count: 1, skipped: 0, failed: 0 });
+    expect(s.log).toHaveLength(beforeLogCount);
+    expect(s.safety.orgWords[0]?.updatedBy).toBe(memberEmail);
+
+    // ISO GB, JP, CN countries are valid in platform word rules
+    expect(
+      run(s, {
+        type: "saveRule",
+        rule: {
+          ...newWord(),
+          text: "uk market term",
+          countries: ["GB", "JP", "CN"],
+        },
+      }).count,
+    ).toBe(1);
+
+    // Concurrent auto-bans for the same viewer & scope merge in place keeping the later expiry
+    const first: Ban = {
+      id: "auto-1",
+      viewer: "race-viewer",
+      platform: "TikTok",
+      nickname: "",
+      scope: "organization",
+      org: "C-001",
+      room: "",
+      duration: "1h",
+      at: now,
+      expires: now + 3600000,
+      by: "system",
+      reason: "Rule A",
+      evidence: "spam 1",
+      ruleId: "F-2",
+      source: "automatic",
+    };
+    const second: Ban = {
+      ...first,
+      id: "auto-2",
+      duration: "24h",
+      expires: now + 86400000,
+      evidence: "spam 2",
+    };
+    expect(upsertAutoBan(s.safety, first, now).merged).toBe(false);
+    const merged = upsertAutoBan(s.safety, second, now);
+    expect(merged.merged).toBe(true);
+    expect(merged.ban.expires).toBe(now + 86400000);
+    expect(merged.ban.duration).toBe("24h");
+    expect(
+      s.safety.bans.filter((b) => b.viewer === "race-viewer"),
+    ).toHaveLength(1);
   });
   it("redacts out-of-scope history and restricts unassigned staff to read-only global bans", () => {
     const s = setup(),

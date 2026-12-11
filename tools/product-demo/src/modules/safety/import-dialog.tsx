@@ -1,7 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Dialog, DataTable } from "../admin/management-ui";
-import { customerChannels } from "../../shared/data/fixtures";
 import { categories, newComment, newWord, type Rule } from "./data";
 import {
   csv,
@@ -13,7 +12,7 @@ import {
   ruleCells,
   type TableKind,
 } from "./files";
-import { countries, inspectRules, pasteLine, type Row } from "./validation";
+import { inspectRules, pasteLine, type Row } from "./validation";
 import { RuleFields } from "./rule-editor";
 import { LinkButton, type SafetyUI } from "./ui";
 
@@ -73,7 +72,6 @@ export function ImportDialog({
           ...newComment(),
           name: "Direct contact",
           text: "message me privately",
-          priority: 170,
         };
   const seed = data.safety[kind].find((r) => !r.deleted) ?? sample;
   const template = [
@@ -86,8 +84,8 @@ export function ImportDialog({
   ];
   const guide = [
     [t("codes"), t("allHint")],
-    ["platforms", customerChannels.join(", ")],
-    ["countries", countries.join(", ")],
+    ["platforms", ui.channels.join(", ")],
+    ["countries", ui.countries.join(", ")],
     ["language", ui.languages.join(", ")],
     ...categories.map((k) => [k, t(k)]),
     [

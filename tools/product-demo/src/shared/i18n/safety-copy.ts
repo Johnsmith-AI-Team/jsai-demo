@@ -47,6 +47,46 @@ const labels = {
     "インドネシア語の外部誘導",
   ],
   sampleVi: ["越南语声调", "Vietnamese tones", "ベトナム語の声調"],
+  sampleZeroWidth: [
+    "零宽字符绕过",
+    "Zero-width bypass",
+    "ゼロ幅文字回避",
+  ],
+  applyAllReplace: [
+    "一键替换全部可替换项（{n}）",
+    "Replace all suggested ({n})",
+    "置換候補を一括適用（{n}件）",
+  ],
+  appliedBatchReplace: [
+    "已批量替换 {n} 处建议词",
+    "Applied {n} suggested replacements",
+    "{n} 件の置換候補を適用しました",
+  ],
+  fixedCategoriesHint: [
+    "8 项系统固定风险分类，确保全站合规口径统一。",
+    "8 fixed system risk categories ensure consistent compliance reporting.",
+    "システム固定の8分類で全社のコンプライアンス基準を統一します。",
+  ],
+  banScopeHint: [
+    "后台手动封禁默认聚焦「客户组织」与「全平台全局」；单场封禁以规则自动触发或二期播控端一键拉黑为主。",
+    "Admin bans focus on workspace and global scope. Single-stream bans are mainly rule-triggered or from Live Monitor.",
+    "管理画面は組織・全体制限を中心に扱い、単枠制限は自動ルールや配信監視からのワンクリック制限が中心です。",
+  ],
+  live_monitor: [
+    "播控端一键封禁（预留）",
+    "Live Monitor (reserved)",
+    "配信監視ワンクリック（予約）",
+  ],
+  orgAuditBoundaryHint: [
+    "组织成员自助增删改词仅记工作区留痕，不刷屏平台后台总审计；仅平台代运营操作记入平台总审计。",
+    "Workspace member edits stay in workspace history; only platform managed-mode edits write to the global admin audit log.",
+    "顧客メンバー自身の変更は管理監査に書き込まず、運用代行による操作のみ管理監査へ記録します。",
+  ],
+  singleCharConfirmBtn: [
+    "确认添加单字词",
+    "Confirm single-character term",
+    "1文字用語を追加確認",
+  ],
   originalScript: ["原文检测结果", "Checked script", "原文の検査結果"],
   detailsCount: [
     "命中规则明细（{n}）",
@@ -68,20 +108,30 @@ const labels = {
     "Test up to five lines at a time. Remove extra lines to continue.",
     "一度に検証できるのは5行までです。行数を減らしてください。",
   ],
-  winnerPriority: [
-    "优先级 {n}，高于其他命中规则。",
-    "Priority {n} is higher than the other matches.",
-    "優先度{n}が他の一致ルールより高いため適用されます。",
-  ],
   winnerTie: [
-    "优先级同为 {n}，自动封禁优先于仅过滤。",
-    "At equal priority {n}, an automatic ban takes precedence over filtering alone.",
-    "同じ優先度{n}では、除外のみより自動制限が優先されます。",
+    "自动封禁优先于仅过滤。",
+    "An automatic ban takes precedence over filtering alone.",
+    "除外のみより自動制限が優先されます。",
+  ],
+  winnerSeverity: [
+    "同为自动封禁，处置力度更重的规则优先。",
+    "Both rules trigger a ban; the stricter scope or duration takes precedence.",
+    "いずれも自動制限のため、制限範囲・期間がより厳しいルールが優先されます。",
+  ],
+  winnerSpecific: [
+    "动作与力度相同，指定平台或语种的规则优先。",
+    "Action and severity are equal; the more specific platform or language rule takes precedence.",
+    "動作と厳しさが同じため、プラットフォームや言語の指定が具体的なルールが優先されます。",
   ],
   winnerRecent: [
-    "优先级与动作相同，按最近更新顺序裁决。",
-    "Priority and action are tied. The most recently updated rule takes precedence.",
-    "優先度と処理が同じため、更新日時の新しいルールが優先されます。",
+    "动作、力度与维度相同，按最近更新顺序裁决。",
+    "Action, severity and scope are tied. The most recently updated rule takes precedence.",
+    "条件がすべて同じため、更新日時の新しいルールが優先されます。",
+  ],
+  arbitrationHint: [
+    "多条规则同时命中时按从严裁决：过滤并封禁优先于仅过滤，封禁力度更重者优先。",
+    "When multiple rules match, the strictest action wins: auto-ban overrides filter-only, and stricter ban scope or duration takes precedence.",
+    "複数ルールに一致した場合は厳格優先：自動制限は除外のみに優先し、制限範囲・期間がより厳しいルールが適用されます。",
   ],
   banPrecedence: [
     "该观众已有生效封禁，弹幕在规则匹配前被拦截。",
@@ -192,14 +242,41 @@ const labels = {
     "ローカル辞書あり",
   ],
   rewriteTimeout: [
-    "改写超过 1.5 秒",
-    "Rewrite exceeds 1.5 seconds",
-    "言い換えが1.5秒を超過",
+    "改写超过 1000ms",
+    "Rewrite exceeds 1000 ms",
+    "言い換えが1000msを超過",
   ],
   noSnapshot: [
     "检测不可用且无本地快照",
     "Service unavailable, no snapshot",
     "検査不可・ローカル辞書なし",
+  ],
+  fallbackMode: ["步骤 3 兜底方式", "Step 3 fallback mode", "ステップ3のフォールバック"],
+  fallbackPool: [
+    "安全兜底话术池轮换",
+    "Rotate safe fallback pool",
+    "安全定型文ローテーション",
+  ],
+  fallbackDrop: [
+    "静默丢弃本条回复",
+    "Silently drop reply",
+    "応答を静かに破棄",
+  ],
+  rotateFallback: ["切换下一句兜底", "Rotate next phrase", "別の定型文を表示"],
+  promptGuard: [
+    "事前 Prompt 前置注入词（Top {n}）",
+    "Pre-generation prompt guard ({n} terms)",
+    "事前プロンプト注入語（上位{n}件）",
+  ],
+  promptGuardHint: [
+    "生成实时回复前自动注入当前平台/地区高频词与组织禁用词，从源头减少撞墙改写。",
+    "Injected into the Q&A system prompt before generation to avoid restricted terms upfront.",
+    "生成前のシステムプロンプトへ注入し、禁止語の発生を事前に抑えます。",
+  ],
+  replyFallback: [
+    "已切换安全兜底话术池（防机械复读）",
+    "Fallback safe phrase selected",
+    "安全定型文プールに切替済み",
   ],
   replyPassed: [
     "复检通过，可播报",
@@ -396,11 +473,6 @@ const labels = {
     "Choose a valid category and match mode.",
     "有効な分類と一致方式を選択してください。",
   ],
-  badPriority: [
-    "优先级须为 1–999 的整数。",
-    "Enter a whole number from 1 to 999.",
-    "優先度は1〜999の整数です。",
-  ],
   badName: [
     "请填写 1–60 字符的规则名称。",
     "Enter a rule name of 1–60 characters.",
@@ -471,7 +543,6 @@ const labels = {
     "This workspace already has 500 entries in this list.",
     "このリストは500件の上限に達しています。",
   ],
-  priority: ["优先级", "Priority", "優先度"],
   action: ["命中动作", "Action on match", "一致時の動作"],
   autoBan: ["过滤并自动封禁", "Filter and ban", "除外して自動制限"],
   filterOnly: ["仅过滤", "Filter only", "除外のみ"],
@@ -492,9 +563,9 @@ const labels = {
     "配信言語に合わせて適用します。共通ルールには全言語を選択します。",
   ],
   widthHint: [
-    "检测前统一全角、半角及 Unicode 编码，保留声调。",
-    "Matching normalizes full-width text and Unicode while preserving accents.",
-    "全角と半角、Unicode表現を統一し、声調を保持します。",
+    "检测前自动剔除零宽字符并统一全角/半角与 Unicode 编码，保留声调。",
+    "Matching strips zero-width chars and normalizes width/Unicode while preserving accents.",
+    "ゼロ幅文字を除去し、全角・半角とUnicodeを統一して声調を保持します。",
   ],
   pasteHint: [
     "每行一个词条，可用竖线分隔词条和替换词或备注。",

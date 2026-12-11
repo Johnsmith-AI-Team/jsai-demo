@@ -165,6 +165,7 @@ export const sampleProducts: Record<
       "serum",
     ],
     ["zh", "水润焕亮精华液 · 限定礼盒", "¥199.00", "限时八折", "cream"],
+    ["ja", "保湿グロウセラム · 限定ギフト", "¥3,980", "期間限定20%OFF", "serum"],
   ].map(([lang, title, price, promo, img]) => [
     lang,
     {
@@ -218,7 +219,7 @@ export const sessions = [
     id: "LIVE-C002-01",
     org: "C-002",
     name: "Shanhai · Pantry specials",
-    platform: "TikTok Shop",
+    platform: "TikTok",
     ratio: "9:16",
     room: "room3",
   },
@@ -226,7 +227,7 @@ export const sessions = [
     id: "LIVE-C011-01",
     org: "C-011",
     name: "Beichen · Digital picks",
-    platform: "TikTok Shop",
+    platform: "TikTok",
     ratio: "9:16",
     room: "room4",
   },
@@ -314,9 +315,25 @@ export function seedTemplates(): TemplateData {
       meta = metadata(name),
       bg = i === 1 ? "motion" : i === 5 ? "glow" : "room" + n;
     meta.names.zh = chinese[i]!;
+    meta.internalNote = [
+      "印尼美妆常规日播模板，价格卡避开 Shopee 底部评论区与右侧点赞区。",
+      "全平台通用闪购动态模板，大促前可配合推荐角标提权。",
+      "TikTok 泰国家居慢节奏带货场景，底部留白适配购物车挂件。",
+      "全平台数码 3C 直播台，含高对比度标题栏与紧凑价格区。",
+      "从星河美妆历史场次脱敏提取，发布前需完成贴片授权核查。",
+      "流光背景视频演示草稿，用于验证转码失败重试与上架门禁。",
+      "双平台节日礼盒主推模板，支持日语字库展示。",
+    ][i]!;
     meta.weight = 90 - i * 9;
-    meta.platforms =
-      i === 0 ? ["Shopee"] : i === 2 ? ["TikTok Shop"] : meta.platforms;
+    meta.platforms = [
+      ["Shopee"],
+      [],
+      ["TikTok"],
+      [],
+      ["Shopee"],
+      [],
+      ["Shopee", "TikTok"],
+    ][i]!;
     meta.categories = [
       ["beauty", "apparel", "home", "tech", "beauty", "beauty", "home"][i]!,
     ];
@@ -358,13 +375,13 @@ export function seedTemplates(): TemplateData {
       revision: 1,
       document,
       pose: [
-        "close",
+        "closeup",
         "universal",
         "universal",
-        "desk",
-        "close",
-        "standing",
-        "standing",
+        "half_body",
+        "closeup",
+        "full_body",
+        "full_body",
       ][i]!,
       cover: "cover" + n,
       preview: i === 1 ? "motion" : "",
@@ -384,7 +401,7 @@ export function seedTemplates(): TemplateData {
       draft: draft
         ? v
         : i === 2
-          ? { ...structuredClone(v), pose: "desk", revision: 2 }
+          ? { ...structuredClone(v), pose: "half_body", revision: 2 }
           : null,
       history: [],
       origin:

@@ -321,7 +321,7 @@ try {
   await expect(page.getByLabel("Layer name")).toHaveValue("Host");
   await btn(panes, "Canvas").click();
   await btn(page, "Simulation settings").click();
-  await page.getByLabel("Sample host").selectOption("desk");
+  await page.getByLabel("Sample host").selectOption("half_body");
   await btn(page, "Simulation settings").click();
   await expect(page.getByLabel("Sample host")).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 950 });

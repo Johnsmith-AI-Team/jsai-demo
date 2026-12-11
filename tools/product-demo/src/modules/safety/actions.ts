@@ -1,5 +1,6 @@
 import {
   activePerson,
+  allChannelIds,
   can,
   platform,
   scopeIds,
@@ -7,7 +8,6 @@ import {
   type Entry,
   type Permission,
 } from "../../shared/scenario/admin-access-model";
-import { customerChannels } from "../../shared/data/fixtures";
 import { workspace } from "../voices/access";
 import type { Workspace } from "../voices/types";
 import {
@@ -23,9 +23,11 @@ import {
 import {
   categories,
   type Ban,
+  type BanSource,
   type Category,
   type OrgWord,
   type Rule,
+  type SafetyData,
 } from "./data";
 import {
   canonicalRule,
@@ -52,6 +54,29 @@ export function canChangeBan(s: AccessData, id: string, b: Ban) {
   return b.scope === "global"
     ? permitted(s, id, "safety.global_ban")
     : permitted(s, id, "safety.ban_manage") && scopeIds(s, id).includes(b.org);
+}
+export const banSource = (b: Ban): BanSource =>
+  b.source ?? (b.ruleId ? "automatic" : "manual");
+export function upsertAutoBan(
+  safety: SafetyData,
+  incoming: Ban,
+  now: number,
+): { ban: Ban; merged: boolean } {
+  const existing = conflict(safety, incoming, now);
+  if (!existing) {
+    safety.bans.unshift(incoming);
+    return { ban: incoming, merged: false };
+  }
+  const keepExistingExpiry =
+    existing.expires === null ||
+    (incoming.expires !== null && existing.expires >= incoming.expires);
+  existing.expires = keepExistingExpiry ? existing.expires : incoming.expires;
+  if (!keepExistingExpiry) existing.duration = incoming.duration;
+  existing.revision = (existing.revision ?? 0) + 1;
+  if (incoming.evidence) existing.evidence = incoming.evidence;
+  if (!existing.ruleId && incoming.ruleId) existing.ruleId = incoming.ruleId;
+  existing.source = existing.source ?? incoming.source ?? "automatic";
+  return { ban: existing, merged: true };
 }
 export function history(s: AccessData, id: string, ban: Ban, now: number) {
   const visible = new Set(visibleBans(s, id).map((r) => r.id));
@@ -198,11 +223,13 @@ export function applySafety(
         )
           return { error: "stale" };
       }
-      const row = {
+      const row: OrgWord = {
         ...input,
         id: old?.id ?? uid(),
         text: input.text.trim(),
         detail: input.detail.trim(),
+        updatedAt: now,
+        updatedBy: actor.id,
       };
       if (cmd.operation !== "delete") {
         const error = orgError(s.safety.orgWords, row);
@@ -222,13 +249,14 @@ export function applySafety(
         after.push(row);
       }
     }
-    audit(
-      before,
-      after,
-      cmd.operation === "paste"
-        ? JSON.stringify({ added: after.length, skipped, failed })
-        : "",
-    );
+    if (managed)
+      audit(
+        before,
+        after,
+        cmd.operation === "paste"
+          ? JSON.stringify({ added: after.length, skipped, failed })
+          : "",
+      );
     return { count: Math.max(before.length, after.length), skipped, failed };
   }
   if (!permitted(s, id, "safety.view")) return denied();
@@ -247,7 +275,7 @@ export function applySafety(
     if (
       !input.viewer.trim() ||
       input.viewer.length > 100 ||
-      !customerChannels.includes(input.platform)
+      !allChannelIds(s).includes(input.platform)
     )
       return { error: "badBan" };
     if (!s.voices.languages.some((l) => l.enabled && l.code === input.language))
@@ -289,6 +317,7 @@ export function applySafety(
       id: uid(),
       by: "system",
       ruleId: r.id,
+      source: "automatic",
       at: now,
       expires: expiry(r.duration, now),
       scope: r.scope,
@@ -303,13 +332,18 @@ export function applySafety(
     };
     actor = { id: "system", name: "system", org: platform };
     action = "automatic";
-    s.safety.bans.unshift(b);
+    const { ban: savedBan } = upsertAutoBan(s.safety, b, now);
     r.hits = hits;
-    audit([], [b], r.id);
+    audit([], [savedBan], r.id);
     return { count: 1 };
   }
   if (cmd.type === "export") {
-    if (!permitted(s, id, "safety.export")) return denied();
+    const canExport =
+      cmd.subject === "bans"
+        ? permitted(s, id, "safety.ban_manage") ||
+          permitted(s, id, "safety.global_ban")
+        : permitted(s, id, "safety.rules_manage");
+    if (!canExport) return denied();
     const pool =
       cmd.subject === "bans"
         ? visibleBans(s, id)
@@ -362,7 +396,7 @@ export function applySafety(
     target = b.org || "bans";
     if (!canChangeBan(s, id, b)) return denied();
     if (
-      !customerChannels.includes(b.platform) ||
+      !allChannelIds(s).includes(b.platform) ||
       !b.viewer ||
       b.viewer.length > 100 ||
       b.nickname.length > 100 ||
@@ -405,6 +439,7 @@ export function applySafety(
       at: now,
       expires: expiry(b.duration, now),
       ruleId: old?.ruleId ?? "",
+      source: old?.source ?? "manual",
       release: undefined,
     };
     action = old ? "overwrite" : "ban";

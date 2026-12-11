@@ -1,7 +1,10 @@
-import { customerChannels } from "../../shared/data/fixtures";
-import type { AccessData } from "../../shared/scenario/admin-access-model";
+import {
+  allChannelIds,
+  systemCountries,
+  type AccessData,
+} from "../../shared/scenario/admin-access-model";
 import { newComment, newWord, type Rule } from "./data";
-import { countries, type Row } from "./validation";
+import { type Row } from "./validation";
 export type TableKind = "words" | "comments";
 const common = ["platforms", "language", "note", "status"];
 export const headers = (kind: TableKind) =>
@@ -14,7 +17,6 @@ export const headers = (kind: TableKind) =>
         "action",
         "scope",
         "duration",
-        "priority",
         ...common,
       ];
 export function ruleCells(r: Rule) {
@@ -40,7 +42,6 @@ export function ruleCells(r: Rule) {
         r.auto ? "autoBan" : "filterOnly",
         r.auto ? r.scope : "",
         r.auto ? r.duration : "",
-        String(r.priority),
         ...common,
       ];
 }
@@ -135,6 +136,8 @@ export function importRows(
     !fields.every((k) => header.includes(k))
   )
     throw Error("fileInvalid");
+  const allowedChannels = allChannelIds(s);
+  const allowedCountries = systemCountries(s);
   const rows: Row<Rule>[] = [];
   table.slice(1).forEach((cells, i) => {
     if (
@@ -148,7 +151,7 @@ export function importRows(
         get("mode") === "regex"
           ? (cells[header.indexOf("text")] ?? "")
           : get("text"),
-      platforms: resolveCodes(get("platforms"), customerChannels),
+      platforms: resolveCodes(get("platforms"), allowedChannels),
       language: resolveCodes(
         get("language"),
         s.voices.languages.map((l) => l.code),
@@ -168,7 +171,7 @@ export function importRows(
         ...newWord(),
         ...base,
         mode: get("mode") as ReturnType<typeof newWord>["mode"],
-        countries: resolveCodes(get("countries"), countries),
+        countries: resolveCodes(get("countries"), allowedCountries),
         category: get("category") as ReturnType<typeof newWord>["category"],
         replacement: get("replacement"),
       };
@@ -182,7 +185,6 @@ export function importRows(
         mode: get("mode") as ReturnType<typeof newComment>["mode"],
         name: get("name"),
         auto,
-        priority: Number(get("priority") || 100),
         scope: (get("scope") || "organization") as ReturnType<
           typeof newComment
         >["scope"],

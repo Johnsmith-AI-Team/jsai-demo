@@ -17,7 +17,7 @@ export const defaultSimulation: Simulation = {
   product: true,
   lang: "en",
   empty: false,
-  host: "close",
+  host: "closeup",
 };
 export function simulatedProduct(sim: Simulation) {
   return {
@@ -139,6 +139,94 @@ function readyFonts() {
 }
 const textCache = new WeakMap<VisualLayer, { text: string; lines: string[] }>();
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const tokenPattern =
+  /[ \t]+|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/gu;
+
+function tokenizeParagraph(paragraph: string): string[] {
+  const raw = paragraph.match(tokenPattern) ?? [];
+  const tokens: string[] = [];
+  for (const part of raw) {
+    if (
+      /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u.test(
+        part,
+      )
+    ) {
+      for (const { segment } of graphemes.segment(part)) tokens.push(segment);
+    } else {
+      tokens.push(part);
+    }
+  }
+  return tokens;
+}
+
+export function wrapLines(
+  text: string,
+  maxWidth: number,
+  measure: (s: string) => number,
+  maxLines: number,
+): string[] {
+  const lines: string[] = [];
+  const paragraphs = text.split("\n");
+  for (const para of paragraphs) {
+    if (!para) {
+      lines.push("");
+      continue;
+    }
+    const tokens = tokenizeParagraph(para);
+    let line = "";
+    for (const token of tokens) {
+      const isSpace = /^[ \t]+$/.test(token);
+      if (!line) {
+        if (isSpace) continue;
+        if (measure(token) <= maxWidth) {
+          line = token;
+          continue;
+        }
+        // Single unbreakable word exceeds maxWidth: split cleanly by grapheme.
+        for (const { segment: ch } of graphemes.segment(token)) {
+          if (line && measure(line + ch) > maxWidth) {
+            lines.push(line);
+            line = ch;
+          } else {
+            line += ch;
+          }
+        }
+        continue;
+      }
+      if (measure(line + token) <= maxWidth) {
+        line += token;
+      } else {
+        lines.push(line.trimEnd());
+        line = "";
+        if (isSpace) continue;
+        if (measure(token) <= maxWidth) {
+          line = token;
+        } else {
+          for (const { segment: ch } of graphemes.segment(token)) {
+            if (line && measure(line + ch) > maxWidth) {
+              lines.push(line);
+              line = ch;
+            } else {
+              line += ch;
+            }
+          }
+        }
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  if (lines.length > maxLines) {
+    let last = (lines[maxLines - 1] ?? "").trimEnd();
+    const chars = Array.from(graphemes.segment(last), (part) => part.segment);
+    while (chars.length && measure(last + "…") > maxWidth) {
+      chars.pop();
+      last = chars.join("").trimEnd();
+    }
+    lines[maxLines - 1] = last + "…";
+  }
+  return lines.slice(0, maxLines);
+}
+
 function textLayer(
   ctx: CanvasRenderingContext2D,
   l: VisualLayer,
@@ -156,7 +244,7 @@ function textLayer(
     s.fontSize +
     'px "Template ' +
     s.fontFamily +
-    '", "Template Noto Sans", "Template Noto Sans Thai", "Template Noto Sans SC", sans-serif';
+    '", "Template Noto Sans", "Template Noto Sans Thai", "Template Noto Sans SC", "Hiragino Sans", "Yu Gothic", sans-serif';
   ctx.letterSpacing = s.letterSpacing + "px";
   ctx.textBaseline = "top";
   ctx.textAlign = s.textAlign;
@@ -169,26 +257,10 @@ function textLayer(
     );
   let layout = textCache.get(l);
   if (!layout || layout.text !== text) {
-    const lines: string[] = [];
-    let line = "";
-    for (const { segment: ch } of graphemes.segment(text)) {
-      if (ch === "\n" || (line && ctx.measureText(line + ch).width > w)) {
-        lines.push(line);
-        line = "";
-      }
-      if (ch !== "\n") line += ch;
-    }
-    lines.push(line);
-    if (lines.length > max) {
-      let last = lines[max - 1] ?? "";
-      const chars = Array.from(graphemes.segment(last), (part) => part.segment);
-      while (chars.length && ctx.measureText(last + "…").width > w) {
-        chars.pop();
-        last = chars.join("");
-      }
-      lines[max - 1] = last + "…";
-    }
-    layout = { text, lines: lines.slice(0, max) };
+    layout = {
+      text,
+      lines: wrapLines(text, w, (str) => ctx.measureText(str).width, max),
+    };
     textCache.set(l, layout);
   }
   layout.lines.forEach((str, i) =>
@@ -214,9 +286,11 @@ export async function prepareFrame(
     visible = stageLayers(doc, sim);
   const keys = new Set<string>();
   const missing: string[] = [];
+  const isHalfBody = sim.host === "half_body" || sim.host === "desk";
+  const isFullBody = sim.host === "full_body" || sim.host === "standing";
   const sources = visible.map((l) => {
     const source = l.isAnchorSlot
-      ? sim.host === "desk"
+      ? isHalfBody
         ? "/jsai-demo/design/templates/host-desk.webp"
         : "/jsai-demo/design/templates/host-poses.webp"
       : l.binding && l.type === "image"
@@ -275,9 +349,9 @@ export async function prepareFrame(
             frame instanceof HTMLVideoElement
               ? frame.videoHeight
               : frame.naturalHeight;
-        const atlas = l.isAnchorSlot && sim.host !== "desk";
+        const atlas = l.isAnchorSlot && !isHalfBody;
         const sourceWidth = atlas ? w / 3 : w;
-        const sourceX = atlas && sim.host === "standing" ? 2 * sourceWidth : 0;
+        const sourceX = atlas && isFullBody ? 2 * sourceWidth : 0;
         const scale = (l.objectFit === "contain" ? Math.min : Math.max)(
           l.width / sourceWidth,
           l.height / h,

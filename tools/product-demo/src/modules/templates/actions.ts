@@ -1,6 +1,7 @@
 import {
   activePerson,
   can,
+  enabledChannelIds,
   platform,
   visibleCustomers,
   type AccessData,
@@ -10,6 +11,8 @@ import {
   currentVersion,
   layers,
   metadata,
+  normalizeFraming,
+  normalizePlatformCode,
   type Material,
   type Metadata,
   type Origin,
@@ -137,18 +140,20 @@ export function applyTemplate(
   }
   switch (cmd.op) {
     case "create": {
+      const channels = enabledChannelIds(s);
+      const nextPlatforms = cmd.platforms
+        ? [...new Set(cmd.platforms.map(normalizePlatformCode))]
+        : [];
       if (
         !cmd.name.trim() ||
         cmd.name.length > 80 ||
         (cmd.chinese?.length ?? 0) > 80 ||
-        (cmd.platforms &&
-          (!cmd.platforms.length ||
-            cmd.platforms.some((p) => !["Shopee", "TikTok Shop"].includes(p))))
+        nextPlatforms.some((p) => !channels.includes(p))
       )
         return { error: "gateInfo" };
       const m = metadata(cmd.name.trim());
       if (cmd.chinese?.trim()) m.names.zh = cmd.chinese.trim();
-      if (cmd.platforms) m.platforms = [...new Set(cmd.platforms)];
+      m.platforms = nextPlatforms;
       row = create(
         m,
         {
@@ -196,6 +201,7 @@ export function applyTemplate(
       const issue = checkVersion(cmd.payload.version);
       if (issue) return issue;
       const v = register(s, cmd.payload);
+      v.pose = normalizeFraming(v.pose);
       if (cmd.op === "import")
         row = create(cmd.payload.meta ?? metadata(""), v, {
           ...cmd.payload.origin,
@@ -211,11 +217,25 @@ export function applyTemplate(
       break;
     }
     case "metadata": {
-      const m = cmd.meta;
+      const m: Metadata = {
+        ...cmd.meta,
+        internalNote: cmd.meta.internalNote ?? "",
+        platforms: [
+          ...new Set((cmd.meta.platforms ?? []).map(normalizePlatformCode)),
+        ],
+      };
+      const channels = enabledChannelIds(s);
       if (
         !m.names.en?.trim() ||
         Object.values(m.names).some((x) => x.length > 80) ||
-        Object.values(m.descriptions).some((x) => x.length > 200) ||
+        m.internalNote.length > 300 ||
+        Object.values(m.descriptions ?? {}).some((x) => x.length > 200) ||
+        m.platforms.some((p) => !channels.includes(p)) ||
+        m.categories.some(
+          (k) =>
+            !row!.meta.categories.includes(k) &&
+            !s.anchors.categories.some((o) => o.enabled && o.code === k),
+        ) ||
         !Number.isInteger(m.weight) ||
         m.weight < 0 ||
         m.weight > 9999

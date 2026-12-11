@@ -34,7 +34,6 @@ export type Comment = RuleBase & {
   kind: "comment";
   mode: Exclude<Mode, "whole_word">;
   name: string;
-  priority: number;
   hits: { at: number; count: number }[];
   auto: boolean;
   scope: Exclude<Scope, "global">;
@@ -47,7 +46,10 @@ export type OrgWord = {
   kind: "allowed" | "banned";
   text: string;
   detail: string;
+  updatedAt?: number;
+  updatedBy?: string;
 };
+export type BanSource = "manual" | "automatic" | "live_monitor";
 export type Ban = {
   id: string;
   revision?: number;
@@ -64,7 +66,40 @@ export type Ban = {
   reason: string;
   evidence: string;
   ruleId: string;
+  source?: BanSource;
   release?: { at: number; by: string; reason: string };
+};
+export const defaultFallbackPool: Record<string, string[]> = {
+  zh: [
+    "感谢大家的关注，具体活动与参数可以点击下方小黄车商品详情页查看哦。",
+    "欢迎新进直播间的朋友，喜欢这款宝贝可以直接点开下方链接了解详情。",
+    "感谢提问，关于库存与发货安排可以点开商品卡片实时核对一下。",
+  ],
+  en: [
+    "Thanks for asking! You can tap the product card below for full details and live availability.",
+    "Welcome to the stream! Check the pinned link below for the latest product specs and bundle info.",
+    "Great question — all product details and shipping notes are right inside the shopping bag below.",
+  ],
+  id: [
+    "Terima kasih sudah bertanya! Detail lengkap produk bisa langsung dicek di keranjang kuning di bawah ya.",
+    "Selamat datang di live kami! Silakan klik etalase di bawah untuk info varian dan stok terbaru.",
+    "Pertanyaan bagus — semua detail bahan dan pengiriman tersedia lengkap di halaman produk di bawah.",
+  ],
+  th: [
+    "ขอบคุณที่สอบถามนะคะ สามารถกดดูรายละเอียดสินค้าเพิ่มเติมที่ตะกร้าด้านล่างได้เลยค่ะ",
+    "ยินดีต้อนรับเข้าสู่ไลฟ์ค่ะ ดูสเปกและตัวเลือกสินค้าทั้งหมดได้ที่ลิงก์สินค้าด้านล่างนะคะ",
+    "รายละเอียดการจัดส่งและข้อมูลสินค้าทั้งหมดอยู่ในหน้าสินค้าด้านล่างแล้วค่ะ",
+  ],
+  vi: [
+    "Cảm ơn bạn đã quan tâm! Bạn bấm vào giỏ hàng bên dưới để xem đầy đủ thông tin sản phẩm nhé.",
+    "Chào mừng bạn đến phiên live! Toàn bộ thông số và phân loại đều có trong thẻ sản phẩm bên dưới ạ.",
+    "Cảm ơn câu hỏi của bạn — bạn kiểm tra chi tiết giao hàng trực tiếp trong liên kết sản phẩm nhé.",
+  ],
+  ja: [
+    "ご質問ありがとうございます。商品の詳細や在庫は下の商品カードからご確認いただけます。",
+    "配信をご覧いただきありがとうございます。仕様やバリエーションは下のリンクよりご確認ください。",
+    "発送目安やセット内容の詳細は、画面下の商品ページにまとめて掲載しております。",
+  ],
 };
 export type Room = { id: string; org: string; ended: boolean };
 export type SafetyData = {
@@ -101,7 +136,6 @@ export function newComment(): Comment {
     language: "",
     mode: "contains",
     name: "",
-    priority: 100,
     hits: [],
     auto: false,
     scope: "organization",
@@ -178,21 +212,18 @@ export function seedSafety(now: number): SafetyData {
   comment("Contact · LINE / WeChat", "加.{0,4}(微|v|vx|line)", {
     mode: "regex",
     auto: true,
-    priority: 200,
     hits: [{ at: now, count: 38 }],
   });
   comment("Scam", "scam", {
     mode: "exact",
     platforms: ["Shopee"],
     language: "en",
-    priority: 120,
   });
-  comment("Refund", "refund", { priority: 150 });
+  comment("Refund", "refund");
   comment("Fake refund", "fake refund", {
     auto: true,
     scope: "room",
     duration: "session",
-    priority: 150,
   });
   comment("Hubungi saya", "hubungi saya", { language: "id" });
   comment("LINE", "line", { enabled: false, language: "th" });
@@ -220,6 +251,7 @@ export function seedSafety(now: number): SafetyData {
       reason: "Spam",
       evidence: "",
       ruleId: "",
+      source: props.ruleId ? "automatic" : "manual",
       ...props,
     });
   }

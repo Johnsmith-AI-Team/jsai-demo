@@ -72,15 +72,18 @@ import {
   sampleProducts,
 } from "./library";
 import { ingest, materialBlob } from "./media";
-import { materialState } from "./validation";
+import { materialState, partners } from "./validation";
+import { localized } from "../voices/types";
 import {
   bindings,
   currentVersion,
   fontId,
   fonts,
+  framings,
   layer,
   layers,
   motion,
+  normalizeFraming,
   ref,
   scopeKey,
   safeZones,
@@ -165,13 +168,17 @@ export function Editor({
     [future, redoStack] = useState<Version[]>([]),
     [ids, select] = useState<string[]>([]),
     [tab, setTab] = useState("layers");
-  const [sim, simulate] = useState<Simulation>(() => ({
-      ...defaultSimulation,
-      lang:
-        row.meta.languages.find((k) => Object.hasOwn(sampleProducts, k)) ??
-        defaultSimulation.lang,
-      host: version.pose === "universal" ? "close" : version.pose,
-    })),
+  const [sim, simulate] = useState<Simulation>(() => {
+      const framing = normalizeFraming(version.pose);
+      return {
+        ...defaultSimulation,
+        lang:
+          row.meta.languages.find((k) => Object.hasOwn(sampleProducts, k)) ??
+          defaultSimulation.lang,
+        host: framing === "universal" ? "half_body" : framing,
+      };
+    }),
+    [showBbox, setShowBbox] = useState(true),
     [viewZone, viewSafe] = useState<SafeZone>(),
     [modal, show] = useState(""),
     [error, fail] = useState(""),
@@ -207,6 +214,20 @@ export function Editor({
   const movable = active.filter((l) => !l.locked && !l.isBackground),
     dirty = version !== base,
     stale = row.revision !== rev;
+  const recAnchor = partners(ui.data, row.meta).anchor;
+  const anchorBbox = recAnchor?.framingMeta?.personBbox;
+  const recAnchorName = recAnchor ? localized(recAnchor.name, ui.locale) : "";
+  const bboxOverlay =
+    showBbox && anchorBbox
+      ? {
+          ...anchorBbox,
+          label:
+            recAnchorName +
+            (recAnchor?.framingMeta?.framingType
+              ? " · " + ui.label(recAnchor.framingMeta.framingType).split("（")[0]
+              : ""),
+        }
+      : null;
   function edit(next: Version) {
     if (!manage) return;
     undoStack((p) => [...p.slice(-59), version]);
@@ -1147,6 +1168,7 @@ export function Editor({
               zone={
                 audience ? "none" : (viewZone ?? doc.safeZoneProfile ?? "none")
               }
+              personBbox={audience ? null : bboxOverlay}
               ids={audience ? [] : ids}
               select={select}
               edit={manage && !busy && !audience ? change : undefined}
@@ -1213,15 +1235,17 @@ export function Editor({
               <Select
                 searchable
                 label={t("sampleHost")}
-                items={["close", "desk", "standing", "hidden"]}
-                value={sim.host}
+                items={["closeup", "half_body", "full_body", "hidden"]}
+                value={
+                  sim.host === "hidden" ? "hidden" : normalizeFraming(sim.host)
+                }
                 display={ui.label}
                 set={(host) => simulate({ ...sim, host })}
               />
               <Select
                 searchable
                 label={t("sampleProduct")}
-                items={["en", "id", "th", "vi", "zh", "placeholders"]}
+                items={["en", "id", "th", "vi", "zh", "ja", "placeholders"]}
                 display={(k) =>
                   k === "placeholders"
                     ? t("placeholderPreview")
@@ -1242,6 +1266,16 @@ export function Editor({
                 />{" "}
                 {t("emptyPrice")}
               </label>
+              {anchorBbox && !audience && (
+                <label className="tpl-bbox-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showBbox}
+                    onChange={(e) => setShowBbox(e.target.checked)}
+                  />{" "}
+                  {t("showBbox")}
+                </label>
+              )}
             </div>
           </div>
         </main>
@@ -1284,6 +1318,11 @@ export function Editor({
                 ui={ui}
                 l={selected}
                 change={patch}
+                anchorHint={
+                  anchorBbox
+                    ? t("bboxHint", { name: recAnchorName })
+                    : undefined
+                }
                 sample={
                   sim.product
                     ? resolved(
@@ -1351,8 +1390,8 @@ export function Editor({
                 </details>
                 <Select
                   label={t("pose")}
-                  items={["universal", "close", "desk", "standing"]}
-                  value={version.pose}
+                  items={framings}
+                  value={normalizeFraming(version.pose)}
                   set={(pose) => edit({ ...version, pose })}
                   display={ui.label}
                 />

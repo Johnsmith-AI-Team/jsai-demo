@@ -611,6 +611,146 @@
   border: 1px dashed white;
 }
 
+.tpl-person-bbox {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  border: 1.5px dashed light-dark(rgb(14 165 233 / 92%), rgb(56 189 248 / 92%));
+  background: light-dark(rgb(14 165 233 / 8%), rgb(56 189 248 / 10%));
+  border-radius: 3px;
+}
+
+.tpl-person-bbox span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgb(14 116 144 / 86%);
+  color: white;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tpl-bbox-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tpl-platform-fieldset {
+  display: grid;
+  gap: 8px;
+}
+
+.tpl-platform-fieldset legend {
+  margin-bottom: 2px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.tpl-platform-mode {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.tpl-platform-mode button {
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 11px;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tpl-platform-mode button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+.tpl-universal-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: light-dark(rgb(29 78 216), rgb(147 197 253));
+  background: light-dark(rgb(239 246 255), rgb(30 58 138 / 38%));
+  border: 1px solid light-dark(rgb(191 219 254), rgb(59 130 246 / 35%));
+}
+
+.tpl-info-tip {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border-inline-start: 2.5px solid light-dark(rgb(59 130 246), rgb(96 165 250));
+  background: light-dark(rgb(248 250 252), rgb(30 41 59 / 55%));
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tpl-internal-note {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border-inline-start: 3px solid var(--border);
+  background: var(--muted);
+}
+
+.tpl-internal-note small {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.tpl-internal-note p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+.tpl-note-field {
+  display: grid;
+  gap: 4px;
+}
+
+.tpl-field-counter {
+  justify-self: end;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.tpl-disabled-chip {
+  font-style: normal;
+  margin-inline-start: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  border: 1px solid var(--border);
+}
+
 .tpl-safe span {
   color: white;
   background: rgb(0 0 0 / 52%);

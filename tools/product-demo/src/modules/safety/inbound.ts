@@ -52,6 +52,35 @@ export type Incoming = {
   viewer: string;
   text: string;
 };
+const scopeRank: Record<Scope, number> = {
+  room: 1,
+  organization: 2,
+  global: 3,
+};
+const durationRank: Record<Duration, number> = {
+  session: 1,
+  "1h": 2,
+  "24h": 3,
+  "7d": 4,
+  permanent: 5,
+};
+export function commentSpecificity(
+  r: Pick<Comment, "platforms" | "language">,
+) {
+  return (r.platforms.length > 0 ? 1 : 0) + (r.language ? 1 : 0);
+}
+export function compareCommentRules(a: Comment, b: Comment) {
+  return (
+    Number(b.auto) - Number(a.auto) ||
+    (a.auto && b.auto
+      ? scopeRank[b.scope] - scopeRank[a.scope] ||
+        durationRank[b.duration] - durationRank[a.duration]
+      : 0) ||
+    commentSpecificity(b) - commentSpecificity(a) ||
+    b.updated - a.updated ||
+    a.id.localeCompare(b.id)
+  );
+}
 export function decide(data: SafetyData, input: Incoming, now: number) {
   const ban = data.bans.find(
     (b) =>
@@ -75,13 +104,7 @@ export function decide(data: SafetyData, input: Incoming, now: number) {
       const spans = find(r.text, r.mode);
       if (spans.length) matches.push({ rule: r, spans });
     }
-  matches.sort(
-    (a, b) =>
-      b.rule.priority - a.rule.priority ||
-      Number(b.rule.auto) - Number(a.rule.auto) ||
-      b.rule.updated - a.rule.updated ||
-      a.rule.id.localeCompare(b.rule.id),
-  );
+  matches.sort((a, b) => compareCommentRules(a.rule, b.rule));
   const winner = matches[0]?.rule;
   return {
     action: ban

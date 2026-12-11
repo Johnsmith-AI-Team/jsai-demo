@@ -39,7 +39,7 @@ export const operations = {
   audit: ["export"],
   voices: ["manage", "review"],
   anchors: ["manage", "review"],
-  safety: ["rules_manage", "ban_manage", "global_ban", "export"],
+  safety: ["rules_manage", "ban_manage", "global_ban"],
   templates: ["manage"],
   system_config: ["manage"],
 } as const;
@@ -66,7 +66,6 @@ export const reserved: Permission[] = [
   "staff.global_disable",
   "customers.emergency_handover",
   "audit.export",
-  "safety.export",
   "safety.global_ban",
 ];
 export type AgencyTier = "basic" | "channel";
@@ -265,7 +264,7 @@ export const defaultSystemConfig = (): SystemConfigData => ({
       id: "TikTok",
       name: "TikTok Shop",
       enabled: true,
-      countries: ["SG", "MY", "TH", "ID", "PH", "VN", "US"],
+      countries: ["SG", "MY", "TH", "ID", "PH", "VN", "US", "GB", "JP"],
       publicScreen: true,
       privateMessage: true,
       maxReplyChars: 150,
@@ -273,6 +272,43 @@ export const defaultSystemConfig = (): SystemConfigData => ({
     },
   ],
 });
+export const baseIsoCountries = [
+  "SG",
+  "ID",
+  "MY",
+  "TH",
+  "VN",
+  "PH",
+  "US",
+  "GB",
+  "JP",
+  "CN",
+] as const;
+export function enabledChannelIds(s?: Pick<AccessData, "systemConfig">) {
+  const channels = s?.systemConfig?.channels ?? defaultSystemConfig().channels;
+  const active = channels.filter((c) => c.enabled).map((c) => c.id);
+  return active.length ? active : [...customerChannels];
+}
+export function allChannelIds(s?: Pick<AccessData, "systemConfig">) {
+  const channels = s?.systemConfig?.channels ?? defaultSystemConfig().channels;
+  return channels.length ? channels.map((c) => c.id) : [...customerChannels];
+}
+export function channelLabel(
+  s: Pick<AccessData, "systemConfig"> | undefined,
+  id: string,
+) {
+  const channels = s?.systemConfig?.channels ?? defaultSystemConfig().channels;
+  return channels.find((c) => c.id === id)?.name ?? id;
+}
+export function systemCountries(s?: Pick<AccessData, "systemConfig">) {
+  const channels = s?.systemConfig?.channels ?? defaultSystemConfig().channels;
+  return [
+    ...new Set<string>([
+      ...baseIsoCountries,
+      ...channels.flatMap((c) => c.countries),
+    ]),
+  ];
+}
 export function isEnterpriseEmail(s: AccessData, email: string) {
   const domain = email.trim().toLowerCase().split("@")[1] ?? "";
   const allowed = s.systemConfig?.enterpriseDomains ?? ["johnsmith.ai"];
@@ -958,7 +994,9 @@ export function scopedLog(s: AccessData, id: string, now = new Date()) {
   const ids = scopeIds(s, id);
   return s.log.filter(
     (e) =>
-      (!e.web || e.action !== "prepare") &&
+      (!e.web ||
+        e.managed ||
+        (e.action !== "prepare" && !e.action.startsWith("safety_org_"))) &&
       Date.parse(e.at) > since.getTime() &&
       (p.org === platform || e.org === p.org) &&
       ((p.org === platform && p.all) ||

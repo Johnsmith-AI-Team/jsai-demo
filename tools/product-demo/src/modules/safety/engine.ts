@@ -5,8 +5,10 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const latinStart = /^[\p{Script=Latin}0-9]/u;
 const latinEnd = /[\p{Script=Latin}0-9]\p{M}*$/u;
 const wordChar = /[\p{L}\p{N}\p{M}]/u;
+const zeroWidth = /[\u200B-\u200D\uFEFF\u00AD]/gu;
 const foldWidth = (text: string) =>
   text
+    .replace(zeroWidth, "")
     .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/　/g, " ")
     .normalize("NFC");
@@ -29,6 +31,7 @@ function project(raw: string, regex: boolean, comment: boolean) {
     ends: number[] = [];
   for (const { segment, index } of graphemes.segment(raw)) {
     let part = foldWidth(segment);
+    if (!part) continue;
     const space = !regex && (comment ? /^\s+$/u : /^[^\S\r\n]+$/u).test(part);
     if (space && inSpace) {
       ends[ends.length - 1] = index + segment.length;

@@ -59,7 +59,8 @@ export function TemplatesPage() {
   const [dialog, set] = useState<Selection>(),
     [name, input] = useState(""),
     [chinese, setChinese] = useState(""),
-    [platforms, setPlatforms] = useState(["Shopee", "TikTok Shop"]),
+    [platformMode, setPlatformMode] = useState<"all" | "specified">("all"),
+    [platforms, setPlatforms] = useState<string[]>([]),
     [err, fail] = useState(""),
     [term, search] = useState(""),
     [more, expand] = useState(false);
@@ -90,7 +91,8 @@ export function TemplatesPage() {
     fail("");
     input("");
     setChinese("");
-    setPlatforms(["Shopee", "TikTok Shop"]);
+    setPlatformMode("all");
+    setPlatforms([]);
     set({ kind, id: row?.id, expected: row?.revision });
   }
   function close() {
@@ -175,15 +177,20 @@ export function TemplatesPage() {
         Object.entries(filters).every(
           ([k, v]) =>
             !v ||
-            (Object.hasOwn(ui.dict, k) &&
-              !ui.dict[k as keyof typeof ui.dict].some(
-                (o) => o.enabled && o.code === v,
-              )) ||
-            (k === "status"
-              ? r.status === v
-              : k === "motion"
-                ? motion(currentVersion(r)) === v
-                : r.meta[k as "platforms"].includes(v)),
+            (k === "regions"
+              ? !ui.countries.includes(v) || r.meta.regions.includes(v)
+              : (Object.hasOwn(ui.dict, k) &&
+                  !ui.dict[k as keyof typeof ui.dict].some(
+                    (o) => o.enabled && o.code === v,
+                  )) ||
+                (k === "status"
+                  ? r.status === v
+                  : k === "motion"
+                    ? motion(currentVersion(r)) === v
+                    : k === "platforms"
+                      ? r.meta.platforms.length === 0 ||
+                        r.meta.platforms.includes(v)
+                      : r.meta[k as "categories"].includes(v))),
         ),
     )
     .sort(
@@ -330,7 +337,7 @@ export function TemplatesPage() {
         <div className="tpl-filters">
           <SearchField value={term} onChange={search} label={t("search")} />
           {choose("status", ["draft", "published", "offline"])}
-          {choose("platforms", ["Shopee", "TikTok Shop"])}
+          {choose("platforms", ui.channels, ui.channelName)}
           <button
             className="tpl-filter-toggle"
             onClick={() => expand(!more)}
@@ -350,13 +357,17 @@ export function TemplatesPage() {
           )}
           {more && (
             <>
-              {(["categories", "styles", "regions", "languages"] as const).map(
-                (k) =>
-                  choose(
-                    k,
-                    ui.dict[k].filter((o) => o.enabled).map((o) => o.code),
-                    (v) => ui.option(ui.dict[k], v),
-                  ),
+              {(["categories", "styles", "languages"] as const).map((k) =>
+                choose(
+                  k,
+                  ui.dict[k].filter((o) => o.enabled).map((o) => o.code),
+                  (v) => ui.option(ui.dict[k], v),
+                ),
+              )}
+              {choose(
+                "regions",
+                ui.countries,
+                (code) => ui.countryName(code) + " (" + code + ")",
               )}
               {choose("motion", ["static", "dynamic"])}
             </>
@@ -414,7 +425,13 @@ export function TemplatesPage() {
                   </button>
                   <div className="tpl-card-content">
                     <div className="tpl-card-class">
-                      <span>{r.meta.platforms.join(" / ") || t("unset")}</span>
+                      {r.meta.platforms.length ? (
+                        <span>{ui.formatPlatforms(r.meta.platforms)}</span>
+                      ) : (
+                        <span className="tpl-universal-pill">
+                          {t("allPlatforms")}
+                        </span>
+                      )}
                       <span>
                         <MotionIcon size={13} />
                         {t(motion(v))}
@@ -490,7 +507,13 @@ export function TemplatesPage() {
                     </div>
                   </div>,
                   <div key="tags" className="tpl-cell">
-                    <b>{r.meta.platforms.join(" / ")}</b>
+                    {r.meta.platforms.length ? (
+                      <b>{ui.formatPlatforms(r.meta.platforms)}</b>
+                    ) : (
+                      <span className="tpl-universal-pill">
+                        {t("allPlatforms")}
+                      </span>
+                    )}
                     <span>
                       {(
                         [
@@ -501,7 +524,11 @@ export function TemplatesPage() {
                         ] as const
                       )
                         .flatMap((k) =>
-                          r.meta[k].map((v) => ui.option(ui.dict[k], v)),
+                          r.meta[k].map((val) =>
+                            k === "regions"
+                              ? ui.countryName(val)
+                              : ui.option(ui.dict[k], val),
+                          ),
                         )
                         .join(" · ")}
                     </span>
@@ -551,10 +578,18 @@ export function TemplatesPage() {
           title={t("create")}
           close={close}
           submit={t("create")}
-          disabled={!name.trim() || !platforms.length}
+          disabled={
+            !name.trim() ||
+            (platformMode === "specified" && !platforms.length)
+          }
           error={err}
           save={async () => {
-            const r = await ui.run({ op: "create", name, chinese, platforms });
+            const r = await ui.run({
+              op: "create",
+              name,
+              chinese,
+              platforms: platformMode === "all" ? [] : platforms,
+            });
             if (r.error) fail(ui.label(r.error));
             else {
               close();
@@ -577,24 +612,56 @@ export function TemplatesPage() {
               onChange={(e) => setChinese(e.target.value)}
             />
           </Field>
-          <fieldset className="tpl-checks">
-            <legend>{t("platforms")}</legend>
-            {["Shopee", "TikTok Shop"].map((p) => (
-              <label key={p}>
-                <input
-                  type="checkbox"
-                  checked={platforms.includes(p)}
-                  onChange={() =>
-                    setPlatforms((old) =>
-                      old.includes(p)
-                        ? old.filter((x) => x !== p)
-                        : [...old, p],
-                    )
-                  }
-                />
-                {p}
-              </label>
-            ))}
+          <fieldset className="tpl-platform-fieldset">
+            <legend>{t("platformMode")}</legend>
+            <div
+              className="tpl-platform-mode"
+              role="group"
+              aria-label={t("platformMode")}
+            >
+              <button
+                type="button"
+                aria-pressed={platformMode === "all"}
+                onClick={() => {
+                  setPlatformMode("all");
+                  setPlatforms([]);
+                }}
+              >
+                {t("allPlatforms")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={platformMode === "specified"}
+                onClick={() => {
+                  setPlatformMode("specified");
+                  if (!platforms.length) setPlatforms([...ui.channels]);
+                }}
+              >
+                {t("specifiedPlatforms")}
+              </button>
+            </div>
+            {platformMode === "all" ? (
+              <p className="tpl-info-tip">{t("allPlatformsHint")}</p>
+            ) : (
+              <div className="tpl-checks">
+                {ui.channels.map((p) => (
+                  <label key={p}>
+                    <input
+                      type="checkbox"
+                      checked={platforms.includes(p)}
+                      onChange={() =>
+                        setPlatforms((old) =>
+                          old.includes(p)
+                            ? old.filter((x) => x !== p)
+                            : [...old, p],
+                        )
+                      }
+                    />
+                    {ui.channelName(p)}
+                  </label>
+                ))}
+              </div>
+            )}
           </fieldset>
         </Dialog>
       )}

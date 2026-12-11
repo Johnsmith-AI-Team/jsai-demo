@@ -128,7 +128,9 @@ function read(strict = false) {
       }
       for (const role of value.roles as AccessData["roles"]) {
         role.permissions = role.permissions.filter(
-          (k) => (k as string) !== "customers.capability",
+          (k) =>
+            (k as string) !== "customers.capability" &&
+            (k as string) !== "safety.export",
         );
         if (
           role.org === platform &&
@@ -155,6 +157,28 @@ function read(strict = false) {
         }
       }
       if (!value.systemConfig) value.systemConfig = defaultSystemConfig();
+      const poseMap: Record<string, string> = {
+        close: "closeup",
+        desk: "half_body",
+        standing: "full_body",
+      };
+      for (const item of (value.templates?.items ??
+        []) as AccessData["templates"]["items"]) {
+        if (item.meta.internalNote === undefined) {
+          item.meta.internalNote =
+            item.meta.descriptions?.zh || item.meta.descriptions?.en || "";
+        }
+        item.meta.platforms = [
+          ...new Set(
+            item.meta.platforms.map((p) =>
+              p === "TikTok Shop" ? "TikTok" : p,
+            ),
+          ),
+        ];
+        for (const v of [item.online, item.draft, ...(item.history ?? [])]) {
+          if (v && poseMap[v.pose]) v.pose = poseMap[v.pose]!;
+        }
+      }
       if (
         !(value.people as AccessData["people"]).some(
           (x) => x.id === "platform-dual",

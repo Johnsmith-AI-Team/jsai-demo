@@ -2,8 +2,25 @@ export const fonts = [
   "Noto Sans",
   "Noto Sans Thai",
   "Noto Sans SC",
+  "Noto Sans JP",
   "Inter",
 ] as const;
+export const framings = [
+  "universal",
+  "closeup",
+  "half_body",
+  "full_body",
+] as const;
+export type Framing = (typeof framings)[number];
+export function normalizeFraming(value: unknown): Framing {
+  if (value === "close" || value === "closeup") return "closeup";
+  if (value === "desk" || value === "half_body") return "half_body";
+  if (value === "standing" || value === "full_body") return "full_body";
+  return "universal";
+}
+export function normalizePlatformCode(platform: string): string {
+  return platform === "TikTok Shop" ? "TikTok" : platform;
+}
 export const fontId = (family: string) =>
   "font_" + family.toLowerCase().replaceAll(" ", "_");
 export const officialFont = (family: string, id: string) =>
@@ -109,6 +126,7 @@ export type Version = {
 export type Metadata = {
   names: Record<string, string>;
   descriptions: Record<string, string>;
+  internalNote: string;
   platforms: string[];
   categories: string[];
   styles: string[];
@@ -235,7 +253,8 @@ export function metadata(name: string): Metadata {
   return {
     names: { en: name },
     descriptions: {},
-    platforms: ["Shopee", "TikTok Shop"],
+    internalNote: "",
+    platforms: [],
     categories: [],
     styles: [],
     regions: [],

@@ -17,7 +17,6 @@ import {
   Plus,
 } from "lucide-react";
 import { useFrame } from "../../shared/components/frame-context";
-import { customerChannels } from "../../shared/data/fixtures";
 import { ManagementPage, Dialog, SearchField } from "../admin/management-ui";
 import {
   categories,
@@ -29,7 +28,6 @@ import {
 import { csv, download, headers, ruleCells, type TableKind } from "./files";
 import { recentHits } from "./inbound";
 import { useSafetyClock } from "./ui";
-import { countries } from "./validation";
 import { normalize } from "./engine";
 import {
   SecondaryActions,
@@ -61,7 +59,7 @@ function RuleRoute({ kind }: { kind: TableKind }) {
 }
 function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
   const ui = useSafety(),
-    { t, data, manage, exportable } = ui,
+    { t, data, manage, canExportRules } = ui,
     { go } = useFrame();
   const [f, setFilters] = useState<Record<string, string>>({}),
     [q, search] = useState(""),
@@ -157,7 +155,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
       </Button>
     </div>
   );
-  const tools = (manage || exportable) && (
+  const tools = (manage || canExportRules) && (
     <SecondaryActions>
       {manage && (
         <>
@@ -173,7 +171,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
           </Button>
         </>
       )}
-      {exportable && (
+      {canExportRules && (
         <Button
           variant="outline"
           onClick={async () => {
@@ -278,7 +276,7 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                 k === "country"
                   ? ui.countryName(v)
                   : k === "platform"
-                    ? v
+                    ? ui.channelName(v)
                     : k === "language"
                       ? ui.langName(v)
                       : k === "replacement"
@@ -291,8 +289,8 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
             select([]);
           }}
         >
-          {facet("platform", customerChannels, (v) => v)}
-          {word && facet("country", countries, ui.countryName)}
+          {facet("platform", ui.channels, ui.channelName)}
+          {word && facet("country", ui.countries, ui.countryName)}
           {facet(
             "language",
             data.voices.languages.map((l) => l.code),
@@ -337,7 +335,6 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                 "name",
                 "scope",
                 "action",
-                "priority",
                 "hits7d",
                 "state",
                 "updated",
@@ -362,7 +359,10 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                   </span>
                 ) : (
                   <>
-                    <span>{r.platforms.join(" · ") || t("allPlatforms")}</span>
+                    <span>
+                      {r.platforms.map(ui.channelName).join(" · ") ||
+                        t("allPlatforms")}
+                    </span>
                     <small>
                       {[
                         r.kind === "word" &&
@@ -396,7 +396,6 @@ function RuleList({ kind, direct }: { kind: TableKind; direct?: string }) {
                         </small>
                       )}
                     </div>,
-                    r.priority,
                     recentHits(r, now),
                   ]),
               <button

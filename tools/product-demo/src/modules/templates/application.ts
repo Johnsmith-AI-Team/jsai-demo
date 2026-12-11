@@ -24,7 +24,8 @@ export function listings(s: AccessData, market: Market) {
       (r) =>
         r.status === "published" &&
         r.online?.document.aspectRatio === market.aspectRatio &&
-        r.meta.platforms.includes(market.platform),
+        (r.meta.platforms.length === 0 ||
+          r.meta.platforms.includes(market.platform)),
     )
     .sort((a, b) => {
       const x = matchRank(a, market),

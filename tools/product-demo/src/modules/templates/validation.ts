@@ -1,9 +1,15 @@
-import type { AccessData } from "../../shared/scenario/admin-access-model";
+import {
+  enabledChannelIds,
+  type AccessData,
+} from "../../shared/scenario/admin-access-model";
+import type { PublicAnchor } from "../anchors/types";
 import {
   bindings,
+  framings,
   officialFont,
   safeZones,
   layers,
+  type Framing,
   type Material,
   type Metadata,
   type Template,
@@ -11,8 +17,23 @@ import {
   type VisualLayer,
   type VisualTemplateDocument,
 } from "./types";
-export const available = (a?: { publish: string; limited: boolean }) =>
-  a?.publish === "published" && !a.limited;
+export const availableVoice = (v?: { publish: string; limited: boolean }) =>
+  v?.publish === "published" && !v.limited;
+export const availableAnchor = (
+  a?: Pick<PublicAnchor, "publish" | "limited" | "orientation" | "config">,
+) =>
+  a?.publish === "published" &&
+  !a.limited &&
+  a.orientation === "portrait" &&
+  a.config.mode !== "scene";
+export function available(
+  a?:
+    | Pick<PublicAnchor, "publish" | "limited" | "orientation" | "config">
+    | { publish: string; limited: boolean },
+) {
+  if (!a) return false;
+  return "orientation" in a ? availableAnchor(a) : availableVoice(a);
+}
 export function partners(s: AccessData, m: Metadata) {
   const anchor = s.anchors.public.find((a) => a.id === m.anchor),
     voice = s.voices.public.find((v) => v.id === m.voice);
@@ -20,20 +41,22 @@ export function partners(s: AccessData, m: Metadata) {
     anchor,
     voice,
     invalid: !!(
-      (m.anchor && !available(anchor)) ||
-      (m.voice && !available(voice))
+      (m.anchor && !availableAnchor(anchor)) ||
+      (m.voice && !availableVoice(voice))
     ),
     mismatch: !!(
-      available(anchor) &&
-      available(voice) &&
+      availableAnchor(anchor) &&
+      availableVoice(voice) &&
       anchor?.config.gender &&
       anchor.config.gender !== voice?.gender
     ),
   };
 }
 export const pairedVoice = (s: AccessData, id: string, current: string) => {
-  const pair = s.anchors.public.find((a) => a.id === id && available(a))?.voice;
-  return pair && s.voices.public.some((v) => v.id === pair && available(v))
+  const pair = s.anchors.public.find(
+    (a) => a.id === id && availableAnchor(a),
+  )?.voice;
+  return pair && s.voices.public.some((v) => v.id === pair && availableVoice(v))
     ? pair
     : current;
 };
@@ -216,7 +239,9 @@ export function structure(doc: VisualTemplateDocument): Issue[] {
         s.paddingX < 0 ||
         s.paddingY < 0 ||
         typeof s.color !== "string" ||
+        !s.color.trim() ||
         typeof s.backgroundColor !== "string" ||
+        !s.backgroundColor.trim() ||
         (l.text !== undefined &&
           (typeof l.text !== "string" || l.text.length > 300))
       )
@@ -246,17 +271,19 @@ export function gates(
     c = mat[v.cover],
     p = mat[v.preview];
   const check = structure(v.document);
+  const channels = enabledChannelIds(s);
   return [
     v.document.aspectRatio === "9:16" &&
       !!m.names.en?.trim() &&
       m.names.en.length <= 80 &&
-      m.platforms.length > 0 &&
-      m.platforms.every((p) => ["Shopee", "TikTok Shop"].includes(p)) &&
+      m.platforms.every((pl) => channels.includes(pl)) &&
       m.categories.length > 0 &&
       m.categories.every((k) =>
-        s.anchors.categories.some((o) => o.enabled && o.code === k),
+        s.anchors.categories.some(
+          (o) => o.code === k && (o.enabled || row.ever_published),
+        ),
       ) &&
-      ["universal", "close", "desk", "standing"].includes(v.pose),
+      framings.includes(v.pose as Framing),
     !check.length,
     !!c &&
       c.kind === "image" &&

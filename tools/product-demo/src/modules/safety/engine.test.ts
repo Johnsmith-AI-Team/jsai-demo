@@ -1,4 +1,4 @@
-import { resolveLiveReply } from "./live-reply";
+import { promptGuardTerms, resolveLiveReply } from "./live-reply";
 import { describe, expect, it } from "vitest";
 import { newComment, newWord, seedSafety } from "./data";
 import {
@@ -125,18 +125,18 @@ describe("outbound matching", () => {
     expect(detect(s, ctx, "guaranteed cure").highlights).toHaveLength(0);
   });
 });
-it("rechecks replacements, only plays a timely safe rewrite, and fails closed without a snapshot", () => {
+it("rechecks replacements, enforces the 1000ms rewrite ceiling, supports fallback pool rotation, and fails closed without a snapshot", () => {
   const s = seedSafety(now);
   expect(resolveLiveReply(s, ctx, "100% natural")).toEqual({
     decision: "replyReplaced",
     text: "up to natural",
   });
   expect(
-    resolveLiveReply(s, ctx, "加Ｖ信", { text: "Welcome", elapsedMs: 1500 })
+    resolveLiveReply(s, ctx, "加Ｖ信", { text: "Welcome", elapsedMs: 1000 })
       .decision,
   ).toBe("replyRewritten");
   expect(
-    resolveLiveReply(s, ctx, "加Ｖ信", { text: "Welcome", elapsedMs: 1501 })
+    resolveLiveReply(s, ctx, "加Ｖ信", { text: "Welcome", elapsedMs: 1001 })
       .decision,
   ).toBe("replyDropped");
   expect(
@@ -144,6 +144,53 @@ it("rechecks replacements, only plays a timely safe rewrite, and fails closed wi
       .decision,
   ).toBe("replyDropped");
   expect(resolveLiveReply(null, ctx, "Welcome").decision).toBe("replyDropped");
+  const fb0 = resolveLiveReply(
+    s,
+    ctx,
+    "加Ｖ信",
+    { text: "Welcome", elapsedMs: 1001 },
+    { fallbackMode: "pool", fallbackIndex: 0 },
+  );
+  const fb1 = resolveLiveReply(
+    s,
+    ctx,
+    "加Ｖ信",
+    { text: "Welcome", elapsedMs: 1001 },
+    { fallbackMode: "pool", fallbackIndex: 1 },
+  );
+  expect(fb0.decision).toBe("replyFallback");
+  expect(fb1.decision).toBe("replyFallback");
+  expect(fb0.text).toBeTruthy();
+  expect(fb1.text).not.toBe(fb0.text);
+  const guard = promptGuardTerms(s, ctx, 10);
+  expect(guard).toContain("CompetitorX");
+  expect(guard).toContain("WhatsApp");
+  expect(guard).not.toContain("best ever");
+});
+it("strips zero-width and soft-hyphen characters while mapping exact original UTF-16 spans", () => {
+  const s = seedSafety(now);
+  const obfuscated = "Ask W\u200Bh\u200Ba\u200Bt\u200Bs\u200BA\u200Bp\u200Bp or 加\u200BＶ\uFEFF信 now";
+  const res = detect(s, ctx, obfuscated);
+  expect(res.highlights.map((h) => h.matched_text)).toEqual([
+    "W\u200Bh\u200Ba\u200Bt\u200Bs\u200BA\u200Bp\u200Bp",
+    "加\u200BＶ",
+  ]);
+  expect(res.preview).toContain("Chat di TikTok");
+  expect(
+    decide(
+      s,
+      {
+        platform: "Shopee",
+        language: "en",
+        org: "C-001",
+        room: "LIVE-C001-01",
+        viewer: "new",
+        text: "W\u200Bh\u200Ba\u200Bt\u200Bs\u200B\u00ADapp",
+      },
+      now,
+    ).action,
+  ).toBe("filterOnly");
+  expect(termError("\u200B\uFEFF")).toBe("invalidTerm");
 });
 describe("inbound decisions", () => {
   const input = {
@@ -167,26 +214,39 @@ describe("inbound decisions", () => {
         .action,
     ).toBe("banHit");
   });
-  it("folds full width, honors exactness and chooses auto bans at equal priority", () => {
+  it("folds full width, honors exactness and arbitrates strictly without manual priority", () => {
     const s = seedSafety(now),
       run = (text: string) => decide(s, { ...input, text }, now);
     expect(run("ＷｈａｔｓＡｐｐ").action).toBe("filterOnly");
     expect(run("加Ｖ信").winner?.id).toBe("F-2");
     expect(run("  ＳＣＡＭ  ").winner?.id).toBe("F-3");
     expect(run("not scam").action).toBe("pass");
+    // Auto-ban ("Fake refund", F-5) overrides filter-only ("Refund", F-4).
     expect(run("fake refund").matches.map((x) => x.rule.id)).toEqual([
       "F-5",
       "F-4",
     ]);
+    // Stricter ban scope/duration (organization 24h, F-2) overrides room session ban (F-5).
+    expect(run("fake refund 加Ｖ信").winner?.id).toBe("F-2");
+    // Among identical filter-only rules, more specific platform/language wins, then newer update.
     s.comments.push({
       ...newComment(),
-      id: "higher",
+      id: "specific-refund",
+      name: "Shopee Refund",
       text: "refund",
-      priority: 151,
+      platforms: ["Shopee"],
+      language: "en",
+      updated: now - 1000,
     });
-    expect(run("fake refund").winner?.id).toBe("higher");
-    s.comments.push({ ...s.comments.at(-1)!, id: "newer", updated: now + 1 });
-    expect(run("fake refund").winner?.id).toBe("newer");
+    expect(run("refund").winner?.id).toBe("specific-refund");
+    s.comments.push({
+      ...s.comments.at(-1)!,
+      id: "newer-specific",
+      updated: now + 1,
+    });
+    expect(run("refund").winner?.id).toBe("newer-specific");
+    // Even a newer filter-only rule can never suppress an auto-ban rule.
+    expect(run("fake refund").winner?.id).toBe("F-5");
   });
 });
 

@@ -76,6 +76,7 @@ export function LayerInspector({
   replace,
   sample,
   previewText,
+  anchorHint,
 }: {
   ui: UI;
   l: VisualLayer;
@@ -83,6 +84,7 @@ export function LayerInspector({
   replace: (file: File) => void;
   sample: string | null;
   previewText: () => void;
+  anchorHint?: string;
 }) {
   const { t } = ui,
     s = l.textStyle;
@@ -320,6 +322,9 @@ export function LayerInspector({
             )}
           </fieldset>
           {l.isAnchorSlot && <p className="tpl-note">{t("ratioLock")}</p>}
+          {l.isAnchorSlot && anchorHint && (
+            <p className="tpl-info-tip">{anchorHint}</p>
+          )}
           {num(
             "opacity",
             l.opacity,
@@ -369,6 +374,12 @@ export function LayerInspector({
                 })
               }
             />
+            {(l.binding?.kind === "product_price" ||
+              l.binding?.kind === "promotion_text" ||
+              l.hideWhenEmptyBinding === "product_price" ||
+              l.hideWhenEmptyBinding === "promotion_text") && (
+              <p className="tpl-info-tip">{t("priceEmptyTip")}</p>
+            )}
           </div>
         </details>
       )}

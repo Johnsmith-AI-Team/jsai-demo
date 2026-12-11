@@ -4,12 +4,14 @@ import { adminRoutes, pathFor } from "../admin/navigation";
 import { adminLoginTarget } from "../admin/shell-entry";
 import { applyTemplate, permitted, visibleSessions } from "./actions";
 import {
+  availableAnchor,
   gates,
   materialState,
   pairedVoice,
   partners,
   structure,
 } from "./validation";
+import { wrapLines } from "./render";
 import { currentVersion, layers } from "./types";
 import {
   align,
@@ -85,7 +87,7 @@ describe("template administration", () => {
       id = r.id,
       live = structuredClone(r.online!),
       v = structuredClone(live);
-    v.pose = "standing";
+    v.pose = "full_body";
     expect(
       applyTemplate(s, admin, {
         op: "save",
@@ -95,7 +97,7 @@ describe("template administration", () => {
       }).revision,
     ).toBe(2);
     expect(r.online).toEqual(live);
-    expect(r.draft!.pose).toBe("standing");
+    expect(r.draft!.pose).toBe("full_body");
     expect(
       applyTemplate(s, admin, {
         op: "metadata",
@@ -114,12 +116,12 @@ describe("template administration", () => {
     ).toBe(3);
     expect(r.online).toEqual(live);
     applyTemplate(s, admin, { op: "offline", id, expected: 3 });
-    expect(r.draft!.pose).toBe("standing");
+    expect(r.draft!.pose).toBe("full_body");
     expect(
       applyTemplate(s, admin, { op: "delete", id, expected: 4 }).error,
     ).toBe("invalidState");
     applyTemplate(s, admin, { op: "publish", id, expected: 4, consent: false });
-    expect(r.online!.pose).toBe("standing");
+    expect(r.online!.pose).toBe("full_body");
     expect(r.draft).toBeNull();
     expect(r.history).toEqual([live]);
     expect(s.log.slice(0, 4).map((e) => e.action)).toEqual([
@@ -161,7 +163,7 @@ describe("template administration", () => {
     ).toBeUndefined();
     expect(r.online).toEqual(online);
     expect(r.draft).toBeNull();
-    const v = { ...r.online!, pose: "standing" };
+    const v = { ...r.online!, pose: "full_body" };
     applyTemplate(s, admin, {
       op: "save",
       id,
@@ -358,5 +360,86 @@ describe("canvas and customer application contract", () => {
     r.status = "offline";
     expect(room).toEqual(snapshot);
     expect(listings(s, market).some((x) => x.id === r.id)).toBe(false);
+  });
+  it("supports wildcard all-platform templates, enforces 9:16 replaceable-bg anchors, retains legacy disabled categories and wraps Latin words cleanly", () => {
+    const s = seedAccess();
+    // 1. Wildcard platforms [] matches existing and future platforms added in System Config
+    const created = applyTemplate(s, admin, {
+      op: "create",
+      name: "Universal Promo",
+    });
+    expect(created.error).toBeUndefined();
+    const tpl = s.templates.items.find((x) => x.id === created.id)!;
+    expect(tpl.meta.platforms).toEqual([]);
+    const universalOnline = s.templates.items.find(
+      (x) => x.code === "TPL-202612-0002",
+    )!;
+    expect(universalOnline.meta.platforms).toEqual([]);
+    expect(
+      listings(s, { platform: "Lazada", aspectRatio: "9:16" }).some(
+        (x) => x.id === universalOnline.id,
+      ),
+    ).toBe(true);
+
+    // 2. Recommended anchor must be published, all-customer, 9:16 portrait AND replaceable background (non-scene)
+    const sceneAnchor = s.anchors.public.find((a) => a.config.mode === "scene")!;
+    sceneAnchor.publish = "published";
+    sceneAnchor.limited = false;
+    expect(availableAnchor(sceneAnchor)).toBe(false);
+    const landscapeAnchor = s.anchors.public.find(
+      (a) => a.orientation === "landscape",
+    )!;
+    landscapeAnchor.publish = "published";
+    landscapeAnchor.limited = false;
+    expect(availableAnchor(landscapeAnchor)).toBe(false);
+    expect(
+      applyTemplate(s, admin, {
+        op: "metadata",
+        id: tpl.id,
+        expected: tpl.revision,
+        meta: { ...tpl.meta, anchor: sceneAnchor.id },
+      }).error,
+    ).toBe("gatePartner");
+    expect(
+      applyTemplate(s, admin, {
+        op: "metadata",
+        id: tpl.id,
+        expected: tpl.revision,
+        meta: { ...tpl.meta, internalNote: "仅后台可见设计备注" },
+      }).error,
+    ).toBeUndefined();
+    expect(tpl.meta.internalNote).toBe("仅后台可见设计备注");
+
+    // 3. Disabling an existing category keeps already-published templates publishable, while blocking newly added disabled categories
+    const publishedRow = s.templates.items.find(
+      (x) => x.code === "TPL-202612-0001",
+    )!;
+    const boundCat = publishedRow.meta.categories[0]!;
+    s.anchors.categories.find((c) => c.code === boundCat)!.enabled = false;
+    expect(gates(s, publishedRow, publishedRow.online!, false)[0]).toBe(true);
+    expect(
+      applyTemplate(s, admin, {
+        op: "metadata",
+        id: tpl.id,
+        expected: tpl.revision,
+        meta: { ...tpl.meta, categories: [boundCat] },
+      }).error,
+    ).toBe("gateInfo");
+
+    // 4. Latin word-boundary wrapping never cuts mid-word unless single word > maxWidth
+    const lines = wrapLines(
+      "Hydrating glow serum 50ml",
+      12,
+      (str) => str.length,
+      3,
+    );
+    expect(lines).toEqual(["Hydrating", "glow serum", "50ml"]);
+    const truncated = wrapLines(
+      "Hydrating glow serum 50ml extra text",
+      12,
+      (str) => str.length,
+      2,
+    );
+    expect(truncated).toEqual(["Hydrating", "glow serum…"]);
   });
 });
